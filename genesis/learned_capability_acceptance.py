@@ -51,7 +51,10 @@ def validate_learned_capability_candidate(
     required = requires_new_registration(issue_body, target)
     result = {"required": required, "target": str(target or "")}
     if not required:
-        result.update({"ok": True, "added_registrations": []})
+        if not requires_new_registration(issue_body, target):
+            result.update({"ok": False, "added_registrations": []})
+        else:
+            result.update({"ok": True, "added_registrations": []})
         return result
 
     before = top_level_registration_names(base_source)
