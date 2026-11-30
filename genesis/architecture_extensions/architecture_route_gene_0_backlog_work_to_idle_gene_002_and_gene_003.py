@@ -153,7 +153,13 @@ class BacklogDelegationRouter:
 
     def _target_conflict(self, target: str, peer: str, *, challenge_mode: bool) -> bool:
         if not target:
-            return False
+            if not any(line.strip().startswith('**Target:**') for line in self.body.splitlines()):
+                target_candidates = [path for path in self.safe_paths if path.startswith('genesis/') and not path.endswith(('.json', '.yaml', '.yml', '.secret', '.config'))]
+                if len(target_candidates) == 1:
+                    target = target_candidates[0]
+                    return self.route_to_target(target=target)
+                else:
+                    return None
         for row in self.active():
             if row.get("target") != target:
                 continue
