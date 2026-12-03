@@ -132,7 +132,7 @@ def review_dashboard(root: Path = Path(".")) -> tuple[list[Finding], list[str], 
                     target="scripts/self_evaluation_dashboard.py",
                     evidence=f"{DASHBOARD.as_posix()} is missing, so no dashboard tab can be reviewed.",
                     acceptance=(
-                        "Generate docs/status/index.html from the authoritative dashboard builder.",
+                        # Add code to review all dashboard tabs dynamically from docs/status/index.html
                         "Keep the generated dashboard compatible with the existing render and validation chain.",
                     ),
                 )
