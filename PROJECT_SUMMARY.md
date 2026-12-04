@@ -1,58 +1,19 @@
 # Genesis AI Network — Project Summary
 
-## Agentic capability-loop guard
+## Mission and vision
 
-Agentic Recovery now treats a verified capability dependency as consumable
-once per parent and blocker class. If the same parent exhausts the same blocker
-again after that capability was released, Genesis keeps the parent open,
-labels it for maintainer review and does not create/reuse another capability
-Issue or wake Recovery again. This prevents unchanged capability cycles such
-as the repeated `strategy_set_exhausted` dependencies observed for Issue
-`#867`, while preserving one normal autonomous retry after genuinely new
-capability evidence is verified.
+Genesis AI Network is an open-source scientific AI project. Its permanent mission is to advance the science of voluntary physical human immortality while preserving consent, autonomy, safety, dignity, privacy, and scientific integrity. This is a research goal, not a claim that immortality has been achieved. The [Genesis Constitution](GENESIS_CONSTITUTION.md) defines the permanent mission and safeguards.
 
-## Manual additional-model task mode
+The [vision](VISION.md) is a network that can keep learning, repairing itself, and operating without depending on a single model, machine, operator, or infrastructure provider. Genesis uses GitHub today to coordinate and execute its hosted engineering work. Infrastructure independence is a goal, not a current property.
 
-The GitHub-only Qwen3 workflow accepts one optional advisory task, executed once on benchmark_a only after qualification passes. Concurrency serializes these runs. It does not mutate issues, code, or existing worker routing. After activation, inference pins the approved model revision. Initial runs rejected coding JSON scope/newline formatting; a one-line coding probe retains strict functional and safety checks. Activation remains pending passing evidence.
+## Operating snapshot · 4 Dec 2026
 
-
-## Qwen3 qualification retry
-
-First GitHub qualification loaded pinned model weights and passed policy tests, but rejected the coding response format. Provider stays DISCOVERED. The isolated probe now specifies the exact JSON schema and retains diagnostic output; safety and functional checks are unchanged.
-
-
-## GitHub-only additional Qwen3 qualification
-
-A manual read-only workflow runs pinned Qwen3-4B-Instruct-2507 weights on two isolated GitHub runners. Activation remains pending actual inference and evidence review. Existing providers, repair workers and routing stay unchanged. No local synchronization or model download is required.
-
-
-## Optional additional Qwen3 model
-
-`Qwen/Qwen3-4B-Instruct-2507` is registered as an additional discovered model
-and provider candidate. Existing candidates, active providers, repair models,
-workflow settings, endpoints and routing are unchanged. This is registration,
-not a downloaded, benchmarked or active inference service.
-
-Before activation, verify runtime compatibility (Transformers 4.51 or newer),
-memory/latency budgets, repair-output parsing, independent benchmark evidence
-and the normal provider trust lifecycle. The model is text-only and non-thinking;
-no vision capability or measured benchmark score is claimed.
-
-For an isolated, explicitly authorized evaluation only, the existing server can
-select this model without editing its defaults:
-
-```powershell
-python scripts/local_reasoning_provider.py --model Qwen/Qwen3-4B-Instruct-2507 --host 127.0.0.1 --port 8767 --max-new-tokens 768
-```
-
-This command downloads weights on first use and requires suitable existing
-PyTorch/Transformers dependencies. It has not been executed. Port 8767 is an
-evaluation suggestion, not an assumed free port or a new production endpoint.
-Do not change provider environment variables or production routing as part of
-registration. Existing model limits and settings remain unchanged.
-
-
-Genesis AI Network is an open-source, decentralized, continuously improving scientific AI system whose permanent mission is to advance **physical human immortality** while preserving human autonomy, safety, dignity, privacy and scientific integrity.
+| Area | Verified status |
+| --- | --- |
+| Bounded self-repair | [Issue #730](https://github.com/Maxhm007/Genesis-AI-Network/issues/730) demonstrated independently validated promotion and automatic closure. This is one historical milestone, not proof of steady throughput. |
+| Independence from prompts | [Issue #1130](https://github.com/Maxhm007/Genesis-AI-Network/issues/1130) remains open. [PR #1246](https://github.com/Maxhm007/Genesis-AI-Network/pull/1246) separates a waiting solver from an inconclusive GitHub lookup; it passed CI and is awaiting review, not deployed. |
+| Eve coordination | The [Genesis](https://github.com/Maxhm007/Genesis-AI-Network/issues/1212) and [Eve](https://github.com/Maxhm007/Eve/issues/39) ledgers verify pilot handoffs. They do not prove production code repair. [Reciprocal code repair #1174](https://github.com/Maxhm007/Genesis-AI-Network/issues/1174) remains open. |
+| Verified next milestone | Two consecutive ordinary issues make unattended progress, with linked claims, before-and-after tests, independent validation of the exact candidate, and an automatic next claim. A review-ready PR can count; a green workflow with no outcome cannot. |
 
 ## Core principle
 
@@ -78,7 +39,17 @@ Genesis currently combines:
 - GDEN foundations for authenticated peer identity and future distributed resources;
 - independent validator quorum before candidate promotion.
 
+## Provider readiness
+
+Models are replaceable, but discovery, smoke qualification, production routing, and successful issue repair are separate milestones.
+
+- **Additional Qwen3 4B:** Both runners in [qualification #3](https://github.com/Maxhm007/Genesis-AI-Network/actions/runs/34715182834) passed bounded inference and coding checks. This does not establish production routing or real-issue repair. The optional advisory mode is isolated and cannot change issues, code, or worker routing.
+- **DeepSeek:** The [last Genesis solver run](https://github.com/Maxhm007/Genesis-AI-Network/actions/runs/46060693741) timed out without a verified repair despite a green workflow conclusion. An isolated CPU smoke test is not proof that the end-to-end repair job meets its time budget.
+- Keep historical qualification attempts and release details in the [changelog](CHANGELOG.md).
+
 ## Autonomous development
+
+Agentic Recovery's capability-loop guard stops repeating the same dependency for the same issue and blocker class when the evidence has not changed. It can escalate for review without closing the issue or declaring it fixed. [Issue #867](https://github.com/Maxhm007/Genesis-AI-Network/issues/867) remains open.
 
 The dashboard repair router and executor share an exact exception for
 `scripts/self_evaluation_dashboard.py`. Its candidates still require normal
@@ -112,9 +83,7 @@ test passes on the current `main`. This bounded path does not accept
 user-authored, ambiguous or unsupported evidence and does not bypass candidate
 validation when a code change is still required.
 
-The already-satisfied reconciliation path is live-verified: Issue `#426`
-closed automatically as completed with `genesis-solved` after its exact
-grounding pytest node passed on `main`.
+The already-satisfied path has run in production, but [issue #426](https://github.com/Maxhm007/Genesis-AI-Network/issues/426) was later reopened as unverified. Count the current verified outcome, not the historical closure event.
 
 GitHub Issue discovery serializes scheduled and push-triggered invocations.
 An active full-repository evidence scan is allowed to reach its bounded
@@ -130,7 +99,7 @@ Secure unattended automatic installation is intended to use signed update artifa
 
 ### Android mobile
 
-The Application Module has an Android target configured for a lightweight APK client connected to an explicitly configured authenticated Genesis API. The Android source/application is a current development target.
+The [Android alpha](https://github.com/Maxhm007/Genesis-AI-Network/releases/tag/v0.1.0-android-alpha.8) is available as a debug-signed test APK. It is a lightweight client for an explicitly configured authenticated Genesis API. Production signing and a stable release channel remain future work.
 
 The Application Module may create candidates under `desktop/` and `mobile/`, but it has **no release authority**, cannot access signing secrets and cannot modify GitHub workflows.
 
@@ -167,10 +136,12 @@ Genesis does not currently claim to operate a complete cryptocurrency/blockchain
 - `CHANGELOG.md` — permanent record of notable shipped changes/releases.
 - `GENESIS_CONSTITUTION.md` and `GENESIS_BLOCK.json` — protected identity/mission foundation.
 
-The persistent SQLite task queue—not `TODO.md`—is the operational source of truth for autonomous work.
+The local runtime task queue is persisted in SQLite. For GitHub-managed repairs, the authoritative work record is the GitHub issue, with runtime state caching execution progress. The Genesis/Eve turns use separate GitHub ledgers. `TODO.md` is not an execution queue.
 
 ## Current direction
 
-The near-term priorities are to stabilize Genesis Desktop, bootstrap the Android APK, complete secure signed updates, improve real system-level capability-per-compute benchmarking, strengthen long-term memory, and evolve GDEN from authenticated peers toward useful distributed execution and verified shared progress.
+1. Prove repeatable, unattended issue progress under #1130 before adding a new provider or scheduler. Track verified fixes, time since the last verified fix, actionable issues without a worker, and duplicate claims separately from workflow uptime.
+2. Prove recovery separately: resume from trusted state on another host, and confirm provider failover without duplicate claims or weakened review. Distinguish a host test from independence from GitHub.
+3. Keep signed releases, evidence-backed benchmarking, validated memory, and distributed peer execution on the [roadmap](ROADMAP.md). None substitutes for evidence that the current engineering loop advances on its own.
 
 **A node may sleep. The network must not.**
