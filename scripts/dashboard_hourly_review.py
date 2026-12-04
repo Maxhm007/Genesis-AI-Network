@@ -17,6 +17,7 @@ DASHBOARD = Path("docs/status/index.html")
 LABEL = "genesis-dashboard-review"
 MARKER_PREFIX = "genesis-dashboard-review"
 MAX_MANIFEST_FILES = 80
+REPAIR_SUCCESSOR_PREFIX = re.compile(r"^(?:\[Genesis Repair Follow-up\] #[0-9]+ — )+")
 
 
 @dataclass(frozen=True)
@@ -370,12 +371,24 @@ def finding_fingerprint(finding: Finding) -> str:
     return hashlib.sha256(canonical).hexdigest()[:16]
 
 
+def _issue_title(finding: Finding) -> str:
+    return f"[Genesis Task] Dashboard improvement — {finding.title}"
+
+
 def choose_finding(findings: Iterable[Finding], existing_open_issue_texts: Iterable[str]) -> Finding | None:
-    existing = "\n".join(existing_open_issue_texts).lower()
+    issue_texts = list(existing_open_issue_texts)
+    existing = "\n".join(issue_texts).lower()
+    # The first line is the issue title. Match the entire title, never a body
+    # mention or a longer title for a different finding.
+    open_titles = {
+        REPAIR_SUCCESSOR_PREFIX.sub("", issue_text.partition("\n")[0].strip())
+        for issue_text in issue_texts
+    }
     for finding in findings:
         marker = f"{MARKER_PREFIX}:{finding_fingerprint(finding)}"
-        if marker.lower() not in existing:
-            return finding
+        if marker.lower() in existing or _issue_title(finding) in open_titles:
+            continue
+        return finding
     return None
 
 
@@ -423,7 +436,7 @@ The hourly dashboard review creates at most one new actionable Issue per run. An
 
 
 def create_issue(repo: str, token: str, finding: Finding, views: list[str], files: list[Path]) -> str:
-    title = f"[Genesis Task] Dashboard improvement — {finding.title}"
+    title = _issue_title(finding)
     body = annotate_body(issue_body(finding, views, files), "dashboard-hourly-review")
     decision = submit_agentic_candidate(
         repo,
