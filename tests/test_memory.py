@@ -181,3 +181,42 @@ def test_verified_architecture_decision_supersedes_prior_rationale(tmp_path: Pat
     recalled = memory.recall("authoritative root issue retries")
     assert any(row["memory_id"] == second.memory_id for row in recalled)
     assert all(row["memory_id"] != first.memory_id for row in recalled)
+
+
+@pytest.mark.parametrize(
+    ("metadata", "error"),
+    [
+        ([], "metadata must be a dictionary"),
+        ([("score", 1)], "metadata must be a dictionary"),
+        ({"nested": {"score": float("nan")}}, "metadata must contain only JSON-compatible values"),
+        ({"nested": [float("inf")]}, "metadata must contain only JSON-compatible values"),
+        ({"nested": {1, 2}}, "metadata must contain only JSON-compatible values"),
+    ],
+)
+def test_add_rejects_invalid_metadata_before_storage(tmp_path: Path, metadata, error):
+    store = MemoryStore(tmp_path / "memory.sqlite3")
+    with pytest.raises(ValueError, match=error):
+        store.add(
+            memory_type="semantic",
+            topic="metadata",
+            content="candidate",
+            source_type="test",
+            source_ref="invalid-metadata",
+            metadata=metadata,
+        )
+    with store._connect() as db:
+        assert db.execute("SELECT COUNT(*) FROM genesis_memory").fetchone()[0] == 0
+
+
+def test_add_round_trips_nested_json_metadata(tmp_path: Path):
+    store = MemoryStore(tmp_path / "memory.sqlite3")
+    metadata = {"nested": ["text", 1, 0.5, False, None, {"status": "ok"}]}
+    item = store.add(
+        memory_type="semantic",
+        topic="metadata",
+        content="candidate",
+        source_type="test",
+        source_ref="valid-metadata",
+        metadata=metadata,
+    )
+    assert store.get(item.memory_id).metadata == metadata
