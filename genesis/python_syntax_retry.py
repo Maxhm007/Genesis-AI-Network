@@ -161,8 +161,8 @@ def _retry_sequence_guidance(module: CodingModule, attempt: int) -> str:
     guidance = f"\nPYTHON_SYNTAX_RETRY_ATTEMPT: {next_attempt}/{module.MAX_PROPOSAL_ATTEMPTS}\n"
     if next_attempt >= module.MAX_PROPOSAL_ATTEMPTS:
         guidance += (
-            "FINAL_PYTHON_SYNTAX_RETRY: The previous AST-guided retry also failed. "
-            "Do not repeat the same path/range/replacement combination shown in PREVIOUS. "
+            "FINAL_PYTHON_SYNTAX_RETRY: Start over using the original source and the syntax diagnosis. "
+            "Do not repeat the same path/range/replacement combination. "
             "Use OBJECTIVE plus AST_SAFE_STATEMENT_CONTEXT/NUMBERED_CONTEXT to choose a materially different, "
             "syntactically complete one-edit strategy on the same valid path. If the previous edit used an interior "
             "fragment, use the exact AST-safe statement boundary; if that exact boundary/replacement already failed, "
@@ -186,11 +186,32 @@ def _repair_prompt_with_ast_guidance(
     edit_hint: tuple[str, int],
     require_regression_test: bool = False,
 ) -> str:
+    syntax_guidance = _syntax_retry_guidance(self, raw, error)
+    if (
+        syntax_guidance
+        and isinstance(error.__cause__, SyntaxError)
+        and attempt + 1 >= self.MAX_PROPOSAL_ATTEMPTS
+    ):
+        # Keep the original source and the AST guidance, not the proposed code
+        # or candidate excerpt. The prior memory is optional, not task evidence.
+        source_prompt, memory_marker, memory_tail = original_prompt.rpartition(
+            "\nVALIDATED_LONG_TERM_MEMORY_POLICY: "
+        )
+        if memory_marker and "\nVALIDATED_LONG_TERM_MEMORY: " in memory_tail:
+            # Any test-first contract is appended by CodingModule on each retry.
+            original_prompt = source_prompt + "\n"
+        diagnosis = str(error).split("\n", 1)[0][:500]
+        return (
+            original_prompt
+            + f"\nERROR: {diagnosis}\n"
+            + syntax_guidance
+            + _empty_try_block_guidance(self, raw, error)
+            + _retry_sequence_guidance(self, attempt)
+        )
     base = _ORIGINAL_REPAIR_PROMPT(
         self, original_prompt, raw, error, attempt, allowed_paths, edit_hint,
         require_regression_test=require_regression_test,
     )
-    syntax_guidance = _syntax_retry_guidance(self, raw, error)
     if not syntax_guidance:
         return base
     return base + syntax_guidance + _empty_try_block_guidance(self, raw, error) + _retry_sequence_guidance(self, attempt)

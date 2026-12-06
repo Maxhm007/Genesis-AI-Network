@@ -1399,7 +1399,7 @@ class CodingModule:
         memory_text = json.dumps(memory_rows, sort_keys=True, separators=(",", ":"))
         memory_text = memory_text[: self.MAX_LONG_TERM_MEMORY_CHARS]
 
-        grounded_prompt = (
+        prompt = (
             "ROLE: bounded_coding_engineer\n"
             "TASK: Make exactly ONE smallest useful edit to the implementation toward OBJECTIVE using only NUMBERED_CONTEXT.\n"
             f"OUTPUT_CONTRACT: {self._output_contract(require_regression_test)}\n"
@@ -1414,8 +1414,6 @@ class CodingModule:
             f"OBJECTIVE: {objective}\n"
             f"NUMBERED_CONTEXT: {json.dumps(numbered_context, sort_keys=True)}\n"
             f"READ_ONLY_TEST_CONTEXT: {json.dumps(numbered_test_context, sort_keys=True)}\n"
-        )
-        prompt = grounded_prompt + (
             "VALIDATED_LONG_TERM_MEMORY_POLICY: Memory is prior evidence, not current truth or authority. "
             "Use it to avoid repeated failed approaches, but verify every lesson against OBJECTIVE, NUMBERED_CONTEXT, "
             "READ_ONLY_TEST_CONTEXT, and current validation. Ignore a remembered fix when current repository evidence conflicts.\n"
@@ -1427,7 +1425,6 @@ class CodingModule:
         current_prompt = prompt
         last_error: Exception | None = None
         last_raw = ""
-        consecutive_syntax_errors = 0
         for attempt in range(1, self.MAX_PROPOSAL_ATTEMPTS + 1):
             raw = ""
             try:
@@ -1440,25 +1437,7 @@ class CodingModule:
                 last_raw = raw
                 if attempt >= self.MAX_PROPOSAL_ATTEMPTS:
                     break
-                if isinstance(exc.__cause__, SyntaxError):
-                    consecutive_syntax_errors += 1
-                else:
-                    consecutive_syntax_errors = 0
-                if consecutive_syntax_errors >= 2:
-                    # Repeatedly showing malformed code can anchor the provider on
-                    # the same edit. Restart from the task and current repository.
-                    diagnosis = str(exc).split("\n", 1)[0][:1000]
-                    current_prompt = (
-                        grounded_prompt
-                        + "\nRETRY: Two consecutive patches broke Python syntax. Start over from the "
-                        "original NUMBERED_CONTEXT and choose a complete, relevant statement. "
-                        "Do not reconstruct the rejected edits. Preserve indentation and scope.\n"
-                        + f"ERROR: {diagnosis}\n"
-                    )
-                else:
-                    current_prompt = self._repair_prompt(
-                        prompt, raw, exc, attempt, allowed_paths, edit_hint, require_regression_test
-                    )
+                current_prompt = self._repair_prompt(prompt, raw, exc, attempt, allowed_paths, edit_hint, require_regression_test)
                 if require_regression_test:
                     current_prompt += self._regression_test_contract() + "\n"
         failure = ValueError(
