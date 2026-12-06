@@ -1,8 +1,11 @@
+import json
 from datetime import datetime, timezone
 
 import pytest
 
 import scripts.agentic_parallel_dispatch as module
+
+REAL_PENDING_SOLVER_RUN_EXISTS = module._pending_solver_run_exists
 
 
 @pytest.fixture(autouse=True)
@@ -690,6 +693,77 @@ def test_main_does_not_dispatch_over_a_waiting_solver_run(monkeypatch):
     assert module.main() == 0
     assert dispatched == []
 
+
+
+@pytest.mark.parametrize(
+    ("scenario", "expected"),
+    [
+        ("queued", {"reason": "solver_waiting", "query_status": "queued", "run_id": 123}),
+        ("unavailable", {"reason": "github_lookup_failed", "query_status": "waiting"}),
+        ("malformed", {"reason": "github_response_invalid", "query_status": "waiting"}),
+        ("missing_runs", {"reason": "github_response_invalid", "query_status": "waiting"}),
+        ("empty_response", {"reason": "github_response_invalid", "query_status": "waiting"}),
+        ("empty_queue", {"reason": "no_waiting_solver"}),
+        ("truncated", {"reason": "github_results_truncated", "query_status": "waiting"}),
+        ("clear", {"reason": "no_waiting_solver"}),
+    ],
+)
+def test_main_reports_pending_solver_check_without_changing_safety(
+    monkeypatch, capsys, scenario, expected
+):
+    monkeypatch.setenv("GITHUB_REPOSITORY", "owner/repo")
+    monkeypatch.setenv("GITHUB_TOKEN", "token")
+    monkeypatch.setattr(module.policy, "_all_open_issues_fifo", lambda *args: [])
+    monkeypatch.setattr(module.policy, "_restore_agentic_visibility", lambda *args: [])
+    monkeypatch.setattr(module.policy, "_terminalize_non_actionable_issues", lambda *args: [])
+    monkeypatch.setattr(module.agentic, "release_ready_capability_dependencies", lambda *args: [])
+    monkeypatch.setattr(module.policy, "_decompose_oldest_issue", lambda *args: {"status": "idle"})
+    monkeypatch.setattr(
+        module, "_pending_solver_run_exists", REAL_PENDING_SOLVER_RUN_EXISTS
+    )
+
+    def request(_repo, _token, method, path):
+        assert method == "GET"
+        if scenario == "queued" and "status=queued" in path:
+            return {"total_count": 1, "workflow_runs": [{
+                "id": 123,
+                "event": "workflow_dispatch",
+                "path": ".github/workflows/genesis-deepseek-agentic-solver.yml",
+            }]}
+        if "status=waiting" in path:
+            if scenario == "unavailable":
+                raise RuntimeError("sensitive upstream detail must not be logged")
+            if scenario == "malformed":
+                return {"workflow_runs": None}
+            if scenario == "missing_runs":
+                return {"total_count": 0}
+            if scenario == "empty_response":
+                return {}
+            if scenario == "truncated":
+                return {"total_count": 101, "workflow_runs": []}
+        if scenario == "empty_queue":
+            return {"total_count": 0, "workflow_runs": []}
+        # A waiting, unrelated workflow must not block this solver queue.
+        return {"total_count": 1, "workflow_runs": [{
+            "id": 456,
+            "event": "workflow_dispatch",
+            "path": ".github/workflows/gene-pulse.yml",
+        }]}
+
+    attempted = []
+    monkeypatch.setattr(module.agentic, "request", request)
+    monkeypatch.setattr(
+        module.agentic, "reserve_and_dispatch",
+        lambda *args: attempted.append(True) or {"status": "idle"},
+    )
+    assert module.main() == 0
+    output = capsys.readouterr().out
+    result = json.loads(output.splitlines()[-1])
+    assert result["pending_solver_check"] == expected
+    queue_clear = scenario in {"clear", "empty_queue"}
+    assert result["pending_solver_run_blocked_dispatch"] is (not queue_clear)
+    assert attempted == ([True] if queue_clear else [])
+    assert "sensitive upstream detail" not in output
 
 
 def test_reclaim_old_384_reservation_while_other_issue_worker_is_running(monkeypatch):
