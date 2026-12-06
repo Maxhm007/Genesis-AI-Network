@@ -33,6 +33,10 @@ on:
         description: Existing GitHub Issue owned by Agentic Lab
         required: true
         type: string
+      review_only:
+        description: Prepare a draft repair PR instead of updating main
+        default: false
+        type: boolean
       strategy:
         description: Materially different Agentic Lab recovery strategy
         required: true
@@ -108,6 +112,10 @@ jobs:
     if: needs.test-first-gate.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 120
+    outputs:
+      review_branch: ${{ steps.promotion.outputs.review_branch }}
+      review_sha: ${{ steps.promotion.outputs.review_sha }}
+      review_base: ${{ steps.promotion.outputs.review_base }}
     steps:
       - name: Checkout current main
         uses: actions/checkout@v4
@@ -400,6 +408,7 @@ jobs:
           ISSUE_NUMBER: ${{ inputs.issue_number }}
           STRATEGY: ${{ inputs.strategy }}
           TARGET: ${{ steps.eligibility.outputs.target }}
+          REVIEW_ONLY: ${{ inputs.review_only == true }}
           CANDIDATE_BRANCH: ${{ steps.evidence.outputs.candidate_branch }}
           CANDIDATE_SHA: ${{ steps.evidence.outputs.candidate_sha }}
         shell: bash
@@ -456,6 +465,25 @@ jobs:
             if [[ "$(gh issue view "$ISSUE_NUMBER" --repo "$GITHUB_REPOSITORY" --json state,labels --jq '(.state == "OPEN") and (([.labels[].name] | index("genesis-owner-paused")) == null)')" != true ]]; then
               echo "Issue closed or paused before promotion" >&2
               exit 1
+            fi
+            if [[ "$REVIEW_ONLY" == true ]]; then
+              review_branch="genesis/review-issue-${ISSUE_NUMBER}"
+              review_sha=$(git rev-parse HEAD)
+              # Keep the branch immutable across runs: never update an existing proposal.
+              existing=$(git ls-remote --heads origin "refs/heads/$review_branch")
+              if [[ -n "$existing" && "$existing" != "$review_sha"$'\t'"refs/heads/$review_branch" ]]; then
+                echo "A different review candidate already exists; leaving it unchanged" >&2
+                exit 1
+              fi
+              if [[ -z "$existing" ]]; then
+                git push --force-with-lease="refs/heads/$review_branch:" origin "HEAD:refs/heads/$review_branch"
+              fi
+              {
+                echo "review_branch=$review_branch"
+                echo "review_sha=$review_sha"
+                echo "review_base=$latest_main"
+              } >> "$GITHUB_OUTPUT"
+              exit 0
             fi
             if git push origin HEAD:main; then promoted_sha=$(git rev-parse HEAD); break; fi
           done
@@ -520,6 +548,7 @@ jobs:
           STRATEGY: ${{ inputs.strategy }}
           STATUS: ${{ steps.evidence.outputs.status }}
           REASON: ${{ steps.evidence.outputs.reason }}
+          REVIEW_BRANCH: ${{ steps.promotion.outputs.review_branch }}
         shell: bash
         run: |
           set -euo pipefail
@@ -535,6 +564,7 @@ jobs:
           for label in genesis-repair-in-progress genesis-validating genesis-claimed genesis-working genesis-verifying genesis-qwen3-agentic; do
             gh issue edit "$ISSUE_NUMBER" --repo "$GITHUB_REPOSITORY" --remove-label "$label" >/dev/null 2>&1 || true
           done
+          if [[ -n "$REVIEW_BRANCH" ]]; then exit 0; fi
           if jq -e '([.labels[].name] | index("genesis-owner-paused")) != null' <<<"$issue_json" >/dev/null; then exit 0; fi
 
           if [[ "$repair_status" == "worker_failed_before_evidence" ]]; then
@@ -590,3 +620,40 @@ jobs:
             /tmp/genesis-agentic-strategy-provider.log
           if-no-files-found: ignore
           retention-days: 30
+
+  publish-review-draft:
+    needs: repair-and-promote
+    if: github.event_name == 'workflow_dispatch' && inputs.review_only == true && needs.repair-and-promote.outputs.review_sha != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: write
+    steps:
+      - name: Open draft for the exact validated review branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE_NUMBER: ${{ inputs.issue_number }}
+          REVIEW_BRANCH: ${{ needs.repair-and-promote.outputs.review_branch }}
+          REVIEW_SHA: ${{ needs.repair-and-promote.outputs.review_sha }}
+          REVIEW_BASE: ${{ needs.repair-and-promote.outputs.review_base }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$ISSUE_NUMBER" =~ ^[1-9][0-9]*$ ]]
+          [[ "$REVIEW_BRANCH" == "genesis/review-issue-$ISSUE_NUMBER" ]]
+          [[ "$REVIEW_SHA" =~ ^[0-9a-f]{40}$ && "$REVIEW_BASE" =~ ^[0-9a-f]{40}$ ]]
+          issue=$(gh issue view "$ISSUE_NUMBER" --repo "$GITHUB_REPOSITORY" --json state,labels)
+          jq -e '.state == "OPEN" and ([.labels[].name] | index("genesis-owner-paused") == null)' <<<"$issue" >/dev/null
+          [[ "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$REVIEW_BRANCH" --jq .object.sha)" == "$REVIEW_SHA" ]]
+          [[ "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" == "$REVIEW_BASE" ]]
+          existing=$(gh pr list --repo "$GITHUB_REPOSITORY" --head "$REVIEW_BRANCH" --base main --state open --json url --jq '.[0].url // empty')
+          if [[ -n "$existing" ]]; then
+            printf 'Draft handoff already exists: %s\n' "$existing"
+            exit 0
+          fi
+          printf 'Review candidate for issue #%s.\n\nHead: `%s`\nBase tested by worker: `%s`\n\nIndependent PR checks are still required. Do not close the issue on this evidence.\n' \
+            "$ISSUE_NUMBER" "$REVIEW_SHA" "$REVIEW_BASE" > "$RUNNER_TEMP/genesis-review-body.md"
+          gh pr create --repo "$GITHUB_REPOSITORY" --head "$REVIEW_BRANCH" --base main \
+            --draft --title "Review Genesis repair for #$ISSUE_NUMBER" --body-file "$RUNNER_TEMP/genesis-review-body.md"
