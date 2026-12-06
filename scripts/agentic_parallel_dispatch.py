@@ -534,7 +534,8 @@ def _live_agentic_worker_exists(
             return blocked("github_lookup_failed", status)
         if not isinstance(payload, dict):
             return blocked("github_response_invalid", status)
-        runs = payload.get("workflow_runs", [])
+        # A missing list is not evidence that the queue is empty.
+        runs = payload.get("workflow_runs")
         if not isinstance(runs, list):
             return blocked("github_response_invalid", status)
         try:

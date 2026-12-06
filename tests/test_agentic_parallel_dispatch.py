@@ -701,6 +701,9 @@ def test_main_does_not_dispatch_over_a_waiting_solver_run(monkeypatch):
         ("queued", {"reason": "solver_waiting", "query_status": "queued", "run_id": 123}),
         ("unavailable", {"reason": "github_lookup_failed", "query_status": "waiting"}),
         ("malformed", {"reason": "github_response_invalid", "query_status": "waiting"}),
+        ("missing_runs", {"reason": "github_response_invalid", "query_status": "waiting"}),
+        ("empty_response", {"reason": "github_response_invalid", "query_status": "waiting"}),
+        ("empty_queue", {"reason": "no_waiting_solver"}),
         ("truncated", {"reason": "github_results_truncated", "query_status": "waiting"}),
         ("clear", {"reason": "no_waiting_solver"}),
     ],
@@ -732,8 +735,14 @@ def test_main_reports_pending_solver_check_without_changing_safety(
                 raise RuntimeError("sensitive upstream detail must not be logged")
             if scenario == "malformed":
                 return {"workflow_runs": None}
+            if scenario == "missing_runs":
+                return {"total_count": 0}
+            if scenario == "empty_response":
+                return {}
             if scenario == "truncated":
                 return {"total_count": 101, "workflow_runs": []}
+        if scenario == "empty_queue":
+            return {"total_count": 0, "workflow_runs": []}
         # A waiting, unrelated workflow must not block this solver queue.
         return {"total_count": 1, "workflow_runs": [{
             "id": 456,
@@ -751,8 +760,9 @@ def test_main_reports_pending_solver_check_without_changing_safety(
     output = capsys.readouterr().out
     result = json.loads(output.splitlines()[-1])
     assert result["pending_solver_check"] == expected
-    assert result["pending_solver_run_blocked_dispatch"] is (scenario != "clear")
-    assert attempted == ([True] if scenario == "clear" else [])
+    queue_clear = scenario in {"clear", "empty_queue"}
+    assert result["pending_solver_run_blocked_dispatch"] is (not queue_clear)
+    assert attempted == ([True] if queue_clear else [])
     assert "sensitive upstream detail" not in output
 
 
