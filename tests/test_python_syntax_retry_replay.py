@@ -33,7 +33,12 @@ from genesis.coding import CodingModule
 def test_final_python_syntax_retry_keeps_source_and_drops_rejected_code(
     tmp_path, monkeypatch, path, start, end, replacement, marker, expected_range, syntax_message
 ):
-    source = (Path(__file__).resolve().parents[1] / path).read_text(encoding="utf-8")
+    root = Path(__file__).resolve().parents[1]
+    # Preserve the original line coordinates of the recorded pilot edit as
+    # dashboard code evolves; do not apply historical edits to new source.
+    captured_884 = root / "tests/fixtures/dashboard_artifact_retry_884.py.txt"
+    source_path = captured_884 if path == "scripts/validate_dashboard_artifact.py" else root / path
+    source = source_path.read_text(encoding="utf-8")
     target = tmp_path / path
     target.parent.mkdir()
     target.write_text(source, encoding="utf-8")
