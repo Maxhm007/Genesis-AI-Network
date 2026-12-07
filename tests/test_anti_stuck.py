@@ -235,3 +235,19 @@ def test_target_attempt_history_does_not_mix_other_targets():
     assert len(history) == 1
     assert history[0].target == "genesis/new.py"
     assert history[0].result == ""
+
+
+def test_baseline_failure_does_not_consume_a_retry():
+    target = "genesis/example.py"
+    marker = attempt_marker(Attempt("qwen3_fallback", "qwen3", "Gene 0", target))
+    result = "<!-- genesis-agentic-strategy-result:qwen3_fallback --> repair status: "
+    comments = [
+        {"body": state_marker("epoch")},
+        {"body": marker},
+        {"body": result + "`baseline_tests_failed`"},
+        {"body": marker},
+        {"body": result + "`repair_failed_validation`"},
+        {"body": marker},
+    ]
+    for history in (attempt_history(comments, "epoch", target), target_attempt_history(comments, target)):
+        assert [attempt.result for attempt in history] == ["repair_failed_validation", ""]

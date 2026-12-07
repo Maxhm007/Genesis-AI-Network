@@ -591,7 +591,11 @@ jobs:
             fi
           fi
 
-          gh issue edit "$ISSUE_NUMBER" --repo "$GITHUB_REPOSITORY" --add-label agentic-lab --add-label genesis-solver-exhausted --add-label genesis-autonomous >/dev/null 2>&1 || true
+          if [[ "$repair_status" == "baseline_tests_failed" || "$repair_status" == "worker_failed_before_evidence" ]]; then
+            gh issue edit "$ISSUE_NUMBER" --repo "$GITHUB_REPOSITORY" --add-label agentic-lab --add-label genesis-autonomous --remove-label genesis-solver-exhausted >/dev/null 2>&1 || true
+          else
+            gh issue edit "$ISSUE_NUMBER" --repo "$GITHUB_REPOSITORY" --add-label agentic-lab --add-label genesis-solver-exhausted --add-label genesis-autonomous >/dev/null 2>&1 || true
+          fi
           gh issue edit "$ISSUE_NUMBER" --repo "$GITHUB_REPOSITORY" --remove-label genesis-deferred >/dev/null 2>&1 || true
           failure_evidence='{}'
           if [[ -f runtime/github_issue_autorepair.json ]]; then
