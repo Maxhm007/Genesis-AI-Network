@@ -538,9 +538,8 @@ def _live_agentic_worker_exists(
         runs = payload.get("workflow_runs")
         if not isinstance(runs, list):
             return blocked("github_response_invalid", status)
-        try:
-            total_count = int(payload.get("total_count") or 0)
-        except (TypeError, ValueError, OverflowError):
+        total_count = payload.get("total_count")
+        if type(total_count) is not int or total_count < len(runs):
             return blocked("github_response_invalid", status)
         if total_count > len(runs):
             # A truncated live-run page cannot safely prove absence of a worker.
@@ -548,14 +547,21 @@ def _live_agentic_worker_exists(
         for run in runs:
             if not isinstance(run, dict):
                 return blocked("github_response_invalid", status)
-            if run.get("event") != "workflow_dispatch":
+            event = run.get("event")
+            if not isinstance(event, str) or not re.fullmatch(r"[a-z_][a-z0-9_]*", event):
+                return blocked("github_response_invalid", status)
+            if event != "workflow_dispatch":
                 continue
-            workflow_path = str(run.get("path") or "").split("@", 1)[0]
+            raw_path, name = run.get("path"), run.get("name")
+            workflow_path = raw_path.split("@", 1)[0] if isinstance(raw_path, str) else ""
+            workflow_name = name.strip() if isinstance(name, str) else ""
+            if not workflow_path.startswith(".github/workflows/") and not workflow_name:
+                return blocked("github_response_invalid", status)
             if workflow_path not in {
                 ".github/workflows/genesis-agentic-strategy-worker.yml",
                 ".github/workflows/genesis-deepseek-agentic-solver.yml",
                 ".github/workflows/genesis-bounded-repair-worker.yml",
-            } and str(run.get("name") or "") not in {
+            } and workflow_name not in {
                 "Genesis Agentic Strategy Worker",
                 "Genesis DeepSeek Agentic Solver",
                 "Genesis Bounded Repair Worker",
