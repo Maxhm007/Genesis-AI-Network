@@ -199,6 +199,21 @@ def evaluate(
 def _dispatch(repository: str, workflow: str) -> bool:
     if workflow == LAB_RECOVERY_WORKFLOW:
         return wake_lab_recovery_via_gh(repository, _run)
+    try:
+        listing = _api(repository, f"actions/workflows/{workflow}/runs?per_page=20")
+        runs = listing.get("workflow_runs") if isinstance(listing, dict) else None
+        if not isinstance(runs, list):
+            return False
+        if any(
+            isinstance(run, dict)
+            and run.get("event") not in {"push", "pull_request"}
+            and run.get("status") in {"queued", "in_progress", "pending", "waiting", "requested"}
+            for run in runs
+        ):
+            return True
+    except (RuntimeError, ValueError):
+        # Unknown queue state is not permission to replace a pending run.
+        return False
     result = _run(["gh", "workflow", "run", workflow, "--repo", repository, "--ref", "main"])
     return result.returncode == 0
 
@@ -340,12 +355,11 @@ Restore Genesis autonomous operation end-to-end without requiring a human "check
     # submit_agentic_candidate already dispatches the single issue-opening
     # authority with the required candidate payload. Do not dispatch that
     # workflow a second time without inputs.
-    _dispatch(repository, "genesis-agentic-lab-recovery.yml")
     _comment_nexus(
         repository,
         "<!-- nexus-autonomy-watchdog-fault -->\n"
         "### Nexus autonomy watchdog\n"
-        "Genesis autonomy degradation detected. A critical repair issue has been submitted to the single issue-opening authority and Agentic Lab has been awakened.\n\n"
+        "Genesis autonomy degradation detected. A critical repair issue has been submitted to the single issue-opening authority and the guarded wake result is recorded in the watchdog output.\n\n"
         + "\n".join(f"- {fault}" for fault in assessment["faults"]),
     )
     return {
