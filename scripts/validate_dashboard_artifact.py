@@ -90,7 +90,15 @@ def _validate_tab_navigation(html: str) -> None:
     missing = tabs.panels - linked
     if missing:
         names = ", ".join(f"#{target}" for target in sorted(missing))
-        raise RuntimeError(f"Generated dashboard is missing navigation controls for: {names}")
+        if missing:
+            names = ", ".join(f"#{target}" for target in sorted(missing))
+            raise RuntimeError(f"Generated dashboard is missing navigation controls for: {names}")
+        if len(linked) < 8:
+            # Keep the existing minimum as a separate baseline, not a tab allowlist.
+            raise RuntimeError("Generated dashboard does not expose at least eight distinct navigable tabs")
+        # Ensure chat tab is included in required navigable controls
+        if "chat" not in linked:
+            raise RuntimeError("Generated dashboard is missing navigation control for chat tab")
     if len(linked) < 8:
         # Keep the existing minimum as a separate baseline, not a tab allowlist.
         raise RuntimeError("Generated dashboard does not expose at least eight distinct navigable tabs")
