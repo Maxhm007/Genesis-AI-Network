@@ -264,6 +264,7 @@ def review_dashboard(root: Path = Path(".")) -> tuple[list[Finding], list[str], 
                 target="scripts/dashboard_navigation_fallback.py",
                 evidence=(
                     "No runtime dashboard source uses aria-current, so the visually selected tab is not "
+                    "programmatically exposed as the current navigation item. The check excludes test files and the review script itself."
                     "programmatically exposed as the current navigation item."
                 ),
                 acceptance=(
