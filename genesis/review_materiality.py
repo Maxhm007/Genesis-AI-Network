@@ -54,7 +54,7 @@ def _unreachable_statement_count(source: str) -> int:
         for statement in statements:
             if terminated:
                 count += 1
-                continue
+                return True
             if isinstance(statement, _TERMINAL_STATEMENTS):
                 terminated = True
     return count
