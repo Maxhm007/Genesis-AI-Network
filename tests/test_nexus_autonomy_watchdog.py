@@ -167,3 +167,23 @@ def test_permanent_records_do_not_mask_a_stalled_repair():
     assert result["evidence"]["autonomy_kernel"]["autonomous_open_count"] == 1
     assert "actionable_backlog_has_no_active_autonomous_worker" in result["faults"]
     assert "stalled_autonomous_issues:473" in result["faults"]
+
+
+def test_team_wake_skips_existing_active_run(monkeypatch):
+    calls = []
+    monkeypatch.setattr(module, "_api", lambda *args: {
+        "workflow_runs": [{"id": 42, "status": "queued", "event": "workflow_dispatch"}]
+    })
+    monkeypatch.setattr(module, "_run", lambda args: calls.append(args))
+    assert module._dispatch("owner/repo", module.WORKFLOW_FILES[module.TEAM_WORKFLOW]) is True
+    assert calls == []
+
+
+def test_team_wake_fails_closed_when_queue_unknown(monkeypatch):
+    calls = []
+    def unavailable(*args):
+        raise RuntimeError("queue unavailable")
+    monkeypatch.setattr(module, "_api", unavailable)
+    monkeypatch.setattr(module, "_run", lambda args: calls.append(args))
+    assert module._dispatch("owner/repo", module.WORKFLOW_FILES[module.TEAM_WORKFLOW]) is False
+    assert calls == []
