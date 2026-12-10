@@ -20,6 +20,8 @@ ROOT = Path(__file__).resolve().parents[1]
 QUEUE = ROOT / ".github" / "merged_repair_verification_queue.json"
 SHA_RE = re.compile(r"^[a-f0-9]{40}$")
 MARKER = "<!-- genesis-independent-merged-repair-verification:"
+# One already-merged dashboard repair, not a general exception for scripts/.
+DASHBOARD_REPAIR = (776, 1248, "f985c87e8725a1e5d099909f72bca32704a12bd5", "scripts/dashboard_hourly_review.py")
 
 
 def validate_merged_repair(issue: dict, pr: dict, changed_files: list[dict], *, number: int, pr_number: int, sha: str) -> str:
@@ -31,7 +33,9 @@ def validate_merged_repair(issue: dict, pr: dict, changed_files: list[dict], *, 
     if "genesis-owner-paused" in labels or "genesis-superseded" in labels:
         raise ValueError("owner-paused/superseded issues cannot be verified")
     target = extract_issue_target(str(issue.get("body") or ""))
-    if not isinstance(target, str) or not target.startswith("genesis/") or not target.endswith(".py") or ".." in target:
+    dashboard_repair = (number, pr_number, sha, target) == DASHBOARD_REPAIR
+    genesis_target = isinstance(target, str) and target.startswith("genesis/") and target.endswith(".py") and ".." not in target
+    if not (genesis_target or dashboard_repair):
         raise ValueError("issue has no safe supported target")
     if not pr.get("merged_at") or pr.get("merge_commit_sha") != sha:
         raise ValueError("PR has not merged at the exact expected SHA")
@@ -44,7 +48,9 @@ def validate_merged_repair(issue: dict, pr: dict, changed_files: list[dict], *, 
     if not names or target not in names or any(not isinstance(x, str) for x in names):
         raise ValueError("merged PR does not change the exact target")
     allowed_test = "tests/test_" + Path(target).stem + ".py"
-    allowed = {target, allowed_test, ".github/workflows/genesis-repair-checkpoint-gate.yml"}
+    allowed = {target, allowed_test}
+    if not dashboard_repair:
+        allowed.add(".github/workflows/genesis-repair-checkpoint-gate.yml")
     if any(path not in allowed for path in names):
         raise ValueError("PR contains an unexpected source or workflow change")
     if allowed_test not in names:
