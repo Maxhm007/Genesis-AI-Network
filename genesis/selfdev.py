@@ -5,6 +5,7 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 
@@ -218,7 +219,8 @@ class SelfDevelopmentExecutor:
                 self._cleanup_new_paths(existed_before, allow_privileged=privileged)
                 raise RuntimeError("owner escalation required for high-risk self-development: " + "; ".join(decision.reasons))
 
-            test = subprocess.run([os.environ.get("PYTHON", "python"), "-m", "pytest", "-q"], cwd=self.root, text=True, capture_output=True, env=self._candidate_test_env())
+            python = os.environ.get("PYTHON") or sys.executable
+            test = subprocess.run([python, "-m", "pytest", "-q"], cwd=self.root, text=True, capture_output=True, env=self._candidate_test_env())
             self.autonomy_proof.record(cycle_id=candidate_id, stage="test", actor="genesis.selfdev", outcome="success" if test.returncode == 0 else "failed", details={"returncode": test.returncode})
             if test.returncode != 0:
                 self.autonomy_proof.record(cycle_id=candidate_id, stage="cycle_complete", actor=actor, outcome="failed", details={"reason": "tests_failed"})
@@ -242,3 +244,8 @@ class SelfDevelopmentExecutor:
             self._git("reset", "--hard", "HEAD", check=False)
             self._cleanup_new_paths(existed_before, allow_privileged=privileged)
             raise
+        finally:
+            # Candidate branches are temporary until a separate validation and
+            # promotion lane accepts their exact commit. Always return the
+            # executor checkout to its required base branch before the next task.
+            self._git("checkout", "main", check=False)
