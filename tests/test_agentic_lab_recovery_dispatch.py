@@ -965,3 +965,46 @@ def test_unreachable_optional_deepseek_does_not_freeze_standard_worker(monkeypat
     result = module.reserve_and_dispatch("owner/repo", "token")
     assert result["status"] == "dispatched"
     assert result["workflow"] == "genesis-agentic-strategy-worker.yml"
+
+
+@pytest.mark.parametrize("route_problem", ["no_plan_or_label", "no_plan", "no_label", "wrong_target", None])
+def test_new_architecture_target_needs_creation_route_before_dispatch(
+    monkeypatch, tmp_path, capsys, route_problem,
+):
+    target = "genesis/architecture_extensions/new_module.py"
+    declared = target if route_problem != "wrong_target" else "genesis/architecture_extensions/other.py"
+    body = (
+        f"- **Target:** `{target}`\n"
+        "- **Task type:** `architecture_expansion`\n"
+        f"- **Architecture new target:** `{declared}`\n"
+    )
+    if route_problem not in {"no_plan", "no_plan_or_label"}:
+        body += "<!-- genesis-architecture-plan:existing-plan -->\n"
+    route_labels = ("genesis-autonomous",)
+    if route_problem not in {"no_label", "no_plan_or_label"}:
+        route_labels += ("genesis-architecture-route",)
+    new_file_issue = _issue(1127, body=body, extra_labels=route_labels)
+    ordinary = tmp_path / "genesis/example.py"
+    ordinary.parent.mkdir()
+    ordinary.write_text("VALUE = 1\n", encoding="utf-8")
+    calls = []
+
+    def fake_request(repository, token, method, path, payload=None):
+        calls.append((method, path, payload))
+        return [] if method == "GET" else {}
+
+    monkeypatch.setattr(module, "ROOT", tmp_path)
+    monkeypatch.setattr(module, "open_agentic_issues", lambda *_: [new_file_issue, _issue(43)])
+    monkeypatch.setattr(module, "_live_priority_order", lambda _repo, _token, issues: issues)
+    monkeypatch.setattr(module, "request", fake_request)
+
+    result = module.reserve_and_dispatch("owner/repo", "token")
+
+    assert result["status"] == "dispatched"
+    expected_issue = 43 if route_problem else 1127
+    assert result["issue_number"] == expected_issue
+    dispatches = [data["inputs"]["issue_number"] for method, path, data in calls if path.endswith("/dispatches")]
+    assert dispatches == [str(expected_issue)]
+    if route_problem:
+        assert "architecture_creation_route_missing" in capsys.readouterr().out
+        assert not any(method != "GET" and path.startswith("/issues/1127") for method, path, _ in calls)

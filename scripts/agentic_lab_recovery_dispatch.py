@@ -1229,8 +1229,30 @@ def reserve_and_dispatch(repository: str, token: str) -> dict:
         if issue_labels & ACTIVE_LABELS:
             continue
 
-        target = explicit_target(str(issue.get("body") or ""))
+        body = str(issue.get("body") or "")
+        target = explicit_target(body)
         lane = safe_lane(target)
+        # A new module needs the existing architecture creation route, not an
+        # ordinary edit worker. Report malformed routing without changing issue
+        # state or spending a solver slot; other issues can still be selected.
+        if (
+            lane
+            and issue_task_type(body) == "architecture_expansion"
+            and target.startswith("genesis/architecture_extensions/")
+            and not (ROOT / target).is_file()
+            and (
+                "genesis-architecture-route" not in issue_labels
+                or "<!-- genesis-architecture-plan:" not in body
+                or f"- **Architecture new target:** `{target}`" not in body.splitlines()
+            )
+        ):
+            print(json.dumps({
+                "status": "skipped",
+                "reason": "architecture_creation_route_missing",
+                "issue_number": number,
+                "target": target,
+            }, sort_keys=True))
+            continue
         if not lane:
             # An unsafe/missing target is a routing condition, not a reason to
             # silently skip the authoritative Issue. Mark it for retargeting so
