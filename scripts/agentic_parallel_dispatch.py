@@ -456,6 +456,12 @@ def _lane_routable_issues(
         if agentic.labels(issue) & active_labels:
             continue
         target = agentic.explicit_target(str(issue.get("body") or ""))
+        # Filter before limiting each lane to its free slots. Otherwise the
+        # first unrouteable issue hides later candidates in a one-slot lane.
+        creation_blocker = agentic.architecture_creation_blocker(issue, target)
+        if creation_blocker is not None:
+            print(json.dumps(creation_blocker, sort_keys=True))
+            continue
         if target and target in seen_targets:
             continue
         if target:
