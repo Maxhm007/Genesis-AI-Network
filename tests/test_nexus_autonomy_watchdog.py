@@ -167,3 +167,29 @@ def test_permanent_records_do_not_mask_a_stalled_repair():
     assert result["evidence"]["autonomy_kernel"]["autonomous_open_count"] == 1
     assert "actionable_backlog_has_no_active_autonomous_worker" in result["faults"]
     assert "stalled_autonomous_issues:473" in result["faults"]
+
+
+def test_watchdog_issue_describes_heartbeat_recovery_in_plain_language(monkeypatch):
+    from types import SimpleNamespace
+
+    submitted = {}
+    monkeypatch.setattr(module, "_issues", lambda *_: [])
+    monkeypatch.setattr(
+        module, "_latest_run", lambda _, workflow: _run(workflow, minutes_ago=100)
+    )
+    monkeypatch.setattr(module, "_dispatch", lambda *_: True)
+    monkeypatch.setattr(module, "_comment_nexus", lambda *_: None)
+    monkeypatch.setattr(module, "annotate_body", lambda body, _: body)
+
+    def capture_submission(*args, **kwargs):
+        submitted.update(kwargs)
+        return SimpleNamespace(action="accepted")
+
+    monkeypatch.setattr(module, "submit_agentic_candidate", capture_submission)
+    module.check("test/genesis", now=NOW)
+
+    headings = submitted["body"].splitlines()
+    assert "- Restore the Genesis teammate heartbeat." in headings
+    assert "- Restore the Agentic Lab recovery heartbeat." in headings
+    assert not any(line.lstrip().startswith("queue.restore_") for line in headings)
+    assert headings.count("### Objective") == 1

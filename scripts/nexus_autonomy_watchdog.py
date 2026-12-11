@@ -315,13 +315,9 @@ Nexus detected that Genesis is not maintaining its autonomous operating loop.
 ```
 
 ### Objective
-### Objective
 Restore Genesis autonomous operation end-to-end without requiring a human "check now" prompt.
 ### Acceptance
-            # Restore the Genesis teammate heartbeat.
-            queue.restore_team_heartbeat()
-            # Restore the Agentic heartbeat.
-            queue.restore_agentic_heartbeat()
+- Restore the Genesis teammate heartbeat.
 - Restore the Agentic Lab recovery heartbeat.
 - Ensure actionable autonomous issues have an active worker when backlog exists.
 - Recover stalled autonomous issues without creating duplicate repair issues.
