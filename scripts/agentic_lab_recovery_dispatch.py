@@ -230,33 +230,6 @@ def safe_lane(target: str) -> str:
     return ""
 
 
-def architecture_creation_blocker(issue: dict, target: str) -> dict | None:
-    """An incomplete creation route may not consume an existing-file repair slot."""
-    body = str(issue.get("body") or "")
-    if (
-        issue_task_type(body) != "architecture_expansion"
-        or not target.startswith("genesis/architecture_extensions/")
-        or not target.endswith(".py")
-        or ".." in Path(target).parts
-        or (ROOT / target).is_file()
-    ):
-        return None
-    new_target = re.search(r"^- \*\*Architecture new target:\*\* `([^`]+)`", body, re.M)
-    if (
-        "genesis-architecture-route" in labels(issue)
-        and "<!-- genesis-architecture-plan:" in body
-        and new_target is not None
-        and new_target.group(1) == target
-    ):
-        return None
-    return {
-        "status": "skipped",
-        "reason": "architecture_creation_route_missing",
-        "issue_number": int(issue.get("number") or 0),
-        "target": target,
-    }
-
-
 def integration_sensitive(issue: dict, target: str) -> bool:
     body = str(issue.get("body") or "")
     title = str(issue.get("title") or "")
@@ -1186,6 +1159,33 @@ def inactive_dispatch_workflows(repository: str, token: str) -> list[str]:
         if not isinstance(info, dict) or info.get("state") != "active":
             inactive.append(workflow)
     return inactive
+
+
+def architecture_creation_blocker(issue: dict, target: str) -> dict | None:
+    """An incomplete creation route may not consume an existing-file repair slot."""
+    body = str(issue.get("body") or "")
+    if (
+        issue_task_type(body) != "architecture_expansion"
+        or not target.startswith("genesis/architecture_extensions/")
+        or not target.endswith(".py")
+        or ".." in Path(target).parts
+        or (ROOT / target).is_file()
+    ):
+        return None
+    new_target = re.search(r"^- \*\*Architecture new target:\*\* `([^`]+)`", body, re.M)
+    if (
+        "genesis-architecture-route" in labels(issue)
+        and "<!-- genesis-architecture-plan:" in body
+        and new_target is not None
+        and new_target.group(1) == target
+    ):
+        return None
+    return {
+        "status": "skipped",
+        "reason": "architecture_creation_route_missing",
+        "issue_number": int(issue.get("number") or 0),
+        "target": target,
+    }
 
 
 def reserve_and_dispatch(repository: str, token: str) -> dict:
