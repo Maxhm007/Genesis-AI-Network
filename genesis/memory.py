@@ -185,10 +185,15 @@ class MemoryStore:
         content = _bounded_text(content, MAX_CONTENT_CHARS, "content")
         source_type = _bounded_text(source_type, MAX_SOURCE_TYPE_CHARS, "source_type")
         source_ref = _bounded_text(source_ref, MAX_SOURCE_REF_CHARS, "source_ref")
-        metadata = dict(metadata or {})
+        if metadata is not None and not isinstance(metadata, dict):
+            raise ValueError("metadata must be a dictionary")
+        metadata = dict(metadata) if metadata is not None else {}
         if contains_sensitive_material(metadata):
             raise ValueError("metadata contains sensitive material")
-        metadata_json = json.dumps(metadata, sort_keys=True)
+        try:
+            metadata_json = json.dumps(metadata, sort_keys=True, allow_nan=False)
+        except (TypeError, ValueError) as exc:
+            raise ValueError("metadata must contain only JSON-compatible values") from exc
         if len(metadata_json) > MAX_METADATA_CHARS:
             raise ValueError("metadata exceeds memory bound")
         confidence = max(0.0, min(float(confidence), 1.0))

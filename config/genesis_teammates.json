@@ -2,6 +2,7 @@
   "version": 4,
   "brain": "Genesis",
   "owner_entrypoint": "nexus",
+  "autonomous_assignment_log_issue": 1284,
   "workspaces": {
     "nexus": 1000,
     "atlas": 1001,

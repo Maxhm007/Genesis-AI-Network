@@ -80,6 +80,48 @@ def test_choose_finding_creates_at_most_one_and_suppresses_equivalent_open_issue
     assert second == findings[1]
 
 
+
+def test_open_repair_successor_suppresses_duplicate_without_hiding_other_findings(monkeypatch):
+    first = review.Finding(
+        "history", 72, "Synchronize dashboard tab state with deep links and browser history",
+        "scripts/dashboard_navigation_fallback.py", "Missing hashchange handler.", ("done",),
+    )
+    second = review.Finding(
+        "accessibility", 68, "Expose the active dashboard tab to assistive technology",
+        "scripts/dashboard_navigation_fallback.py", "Missing aria-current.", ("done",),
+    )
+    title = f"[Genesis Task] Dashboard improvement — {first.title}"
+    successor = {
+        "title": f"[Genesis Repair Follow-up] #733 — {title}",
+        "body": "Continue the original dashboard objective.",
+    }
+    rows = [successor]
+
+    def list_open_issues(url, token):
+        assert "state=open" in url
+        return rows
+
+    monkeypatch.setattr(review, "_request_json", list_open_issues)
+    findings = [first, second]
+    assert review.choose_finding(findings, review.open_issue_texts("owner/repo", "test")) == second
+
+    # Once the successor closes and no other open issue owns the finding, it may recur.
+    rows.clear()
+    assert review.choose_finding(findings, review.open_issue_texts("owner/repo", "test")) == first
+
+
+def test_matching_issue_titles_exclude_similar_titles_and_body_mentions():
+    finding = review.Finding("a", 100, "First", "scripts/a.py", "evidence", ("done",))
+    title = "[Genesis Task] Dashboard improvement — First"
+    assert review.choose_finding([finding], [f"{title}\nDescription"]) is None
+    unrelated = [
+        f"{title} on mobile\nA distinct task",
+        f"Track possible work\n{title}",
+        f"[Genesis Repair Follow-up] #733 — {title} on mobile",
+    ]
+    assert review.choose_finding([finding], unrelated) == finding
+
+
 def test_issue_body_records_tabs_full_scope_target_and_acceptance(tmp_path: Path):
     _write(tmp_path, "docs/status/index.html", _dashboard())
     _write(tmp_path, "scripts/dashboard_patch.py", "DASHBOARD='docs/status/index.html'")
