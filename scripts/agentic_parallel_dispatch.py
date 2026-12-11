@@ -555,16 +555,20 @@ def _live_agentic_worker_exists(
             raw_path, name = run.get("path"), run.get("name")
             workflow_path = raw_path.split("@", 1)[0] if isinstance(raw_path, str) else ""
             workflow_name = name.strip() if isinstance(name, str) else ""
-            if not workflow_path.startswith(".github/workflows/") and not workflow_name:
-                return blocked("github_response_invalid", status)
-            if workflow_path not in {
-                ".github/workflows/genesis-agentic-strategy-worker.yml",
-                ".github/workflows/genesis-deepseek-agentic-solver.yml",
-                ".github/workflows/genesis-bounded-repair-worker.yml",
-            } and workflow_name not in {
+            is_solver_name = workflow_name in {
                 "Genesis Agentic Strategy Worker",
                 "Genesis DeepSeek Agentic Solver",
                 "Genesis Bounded Repair Worker",
+            }
+            # A custom display name alone cannot establish that a run is unrelated.
+            if not is_solver_name and not re.fullmatch(
+                r"[.]github/workflows/[^/]+[.]ya?ml", workflow_path
+            ):
+                return blocked("github_response_invalid", status)
+            if not is_solver_name and workflow_path not in {
+                ".github/workflows/genesis-agentic-strategy-worker.yml",
+                ".github/workflows/genesis-deepseek-agentic-solver.yml",
+                ".github/workflows/genesis-bounded-repair-worker.yml",
             }:
                 continue
             if issue_number is None:

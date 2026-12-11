@@ -564,7 +564,7 @@ def test_durable_attempt_key_cannot_be_redispatched_after_duplicate_epochs(monke
     target = "genesis/example.py"
     comments = [
         {"body": "<!-- genesis-anti-stuck-attempt:{\"blocker\":\"\",\"gene\":\"Gene 0\",\"provider\":\"agentic-default\",\"strategy\":\"evidence_first\",\"target\":\"genesis/example.py\"} -->"},
-        {"body": "<!-- genesis-agentic-strategy-result:evidence_first -->\nrepair status: `worker_failed_before_evidence`"},
+        {"body": "<!-- genesis-agentic-strategy-result:evidence_first -->\nrepair status: `repair_failed_validation`"},
         {"body": "<!-- genesis-anti-stuck-state:same -->"},
         {"body": "<!-- genesis-anti-stuck-state:same -->"},
     ]

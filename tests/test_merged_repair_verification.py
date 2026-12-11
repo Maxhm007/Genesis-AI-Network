@@ -80,3 +80,47 @@ def test_matching_certificate_is_idempotent(monkeypatch):
     monkeypatch.setattr(closure, "issue_comments", lambda *args: history)
     monkeypatch.setattr(closure, "post_comment", lambda *args: (_ for _ in ()).throw(AssertionError("duplicate seal")))
     closure._post_certificate("owner/repo", "token", 381, cert)
+
+
+DASHBOARD_SHA = "f985c87e8725a1e5d099909f72bca32704a12bd5"
+DASHBOARD_TARGET = "scripts/dashboard_hourly_review.py"
+DASHBOARD_CASE = {
+    "issue": {"number": 776, "state": "open", "body": f"- **Target:** `{DASHBOARD_TARGET}`"},
+    "pr": {
+        "number": 1248,
+        "merged_at": "2026-12-10T18:00:21Z",
+        "merge_commit_sha": DASHBOARD_SHA,
+        "base": {"ref": "main"},
+        "title": "Prevent duplicate dashboard issues",
+        "body": "Closes #776.",
+    },
+    "changed_files": [
+        {"filename": DASHBOARD_TARGET},
+        {"filename": "tests/test_dashboard_hourly_review.py"},
+    ],
+    "number": 776,
+    "pr_number": 1248,
+    "sha": DASHBOARD_SHA,
+}
+
+
+def test_exact_dashboard_merge_can_be_verified():
+    assert validate_merged_repair(**DASHBOARD_CASE) == DASHBOARD_TARGET
+
+
+@pytest.mark.parametrize("overrides", [
+    {"number": 726},
+    {"pr_number": 1250},
+    {"sha": "e" * 40, "pr": {**DASHBOARD_CASE["pr"], "merge_commit_sha": "e" * 40}},
+    {"issue": {**DASHBOARD_CASE["issue"], "body": "- **Target:** `scripts/issue_closure_manager.py`"}},
+    {"issue": {**DASHBOARD_CASE["issue"], "labels": [{"name": "genesis-owner-paused"}]}},
+    {"pr": {**DASHBOARD_CASE["pr"], "base": {"ref": "feature"}}},
+    {"pr": {**DASHBOARD_CASE["pr"], "body": ""}},
+    {"changed_files": DASHBOARD_CASE["changed_files"][:1]},
+    {"changed_files": DASHBOARD_CASE["changed_files"] + [
+        {"filename": ".github/workflows/genesis-repair-checkpoint-gate.yml"},
+    ]},
+])
+def test_dashboard_merge_does_not_otherwise_expand_verification(overrides):
+    with pytest.raises(ValueError):
+        validate_merged_repair(**{**DASHBOARD_CASE, **overrides})

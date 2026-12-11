@@ -711,6 +711,7 @@ def test_main_does_not_dispatch_over_a_waiting_solver_run(monkeypatch):
         ("count_mismatch", {"reason": "github_response_invalid", "query_status": "waiting"}),
         ("missing_event", {"reason": "github_response_invalid", "query_status": "waiting"}),
         ("missing_workflow", {"reason": "github_response_invalid", "query_status": "waiting"}),
+        ("ambiguous_workflow_name", {"reason": "github_response_invalid", "query_status": "waiting"}),
         ("empty_queue", {"reason": "no_waiting_solver"}),
         ("truncated", {"reason": "github_results_truncated", "query_status": "waiting"}),
         ("clear", {"reason": "no_waiting_solver"}),
@@ -756,6 +757,9 @@ def test_main_reports_pending_solver_check_without_changing_safety(
                 "count_mismatch": {"total_count": 0, "workflow_runs": [{"event": "push"}]},
                 "missing_event": {"total_count": 1, "workflow_runs": [{}]},
                 "missing_workflow": {"total_count": 1, "workflow_runs": [{"event": "workflow_dispatch"}]},
+                "ambiguous_workflow_name": {"total_count": 1, "workflow_runs": [{
+                    "event": "workflow_dispatch", "name": "Issue #867 — evidence_first",
+                }]},
             }
             if scenario in invalid:
                 return invalid[scenario]
