@@ -1240,19 +1240,21 @@ def reserve_and_dispatch(repository: str, token: str) -> dict:
             and issue_task_type(body) == "architecture_expansion"
             and target.startswith("genesis/architecture_extensions/")
             and not (ROOT / target).is_file()
-            and (
+        ):
+            new_target = re.search(r"^- \*\*Architecture new target:\*\* `([^`]+)`", body, re.M)
+            if (
                 "genesis-architecture-route" not in issue_labels
                 or "<!-- genesis-architecture-plan:" not in body
-                or f"- **Architecture new target:** `{target}`" not in body.splitlines()
-            )
-        ):
-            print(json.dumps({
-                "status": "skipped",
-                "reason": "architecture_creation_route_missing",
-                "issue_number": number,
-                "target": target,
-            }, sort_keys=True))
-            continue
+                or new_target is None
+                or new_target.group(1) != target
+            ):
+                print(json.dumps({
+                    "status": "skipped",
+                    "reason": "architecture_creation_route_missing",
+                    "issue_number": number,
+                    "target": target,
+                }, sort_keys=True))
+                continue
         if not lane:
             # An unsafe/missing target is a routing condition, not a reason to
             # silently skip the authoritative Issue. Mark it for retargeting so

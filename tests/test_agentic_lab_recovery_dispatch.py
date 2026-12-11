@@ -967,17 +967,19 @@ def test_unreachable_optional_deepseek_does_not_freeze_standard_worker(monkeypat
     assert result["workflow"] == "genesis-agentic-strategy-worker.yml"
 
 
-@pytest.mark.parametrize("route_problem", ["no_plan_or_label", "no_plan", "no_label", "wrong_target", None])
+@pytest.mark.parametrize("route_problem", ["no_plan_or_label", "no_plan", "no_label", "wrong_target", "conflicting_targets", None])
 def test_new_architecture_target_needs_creation_route_before_dispatch(
     monkeypatch, tmp_path, capsys, route_problem,
 ):
     target = "genesis/architecture_extensions/new_module.py"
-    declared = target if route_problem != "wrong_target" else "genesis/architecture_extensions/other.py"
+    declared = target if route_problem not in {"wrong_target", "conflicting_targets"} else "genesis/architecture_extensions/other.py"
     body = (
         f"- **Target:** `{target}`\n"
         "- **Task type:** `architecture_expansion`\n"
-        f"- **Architecture new target:** `{declared}`\n"
+        f"- **Architecture new target:** `{declared}`  \n"
     )
+    if route_problem == "conflicting_targets":
+        body += f"- **Architecture new target:** `{target}`\n"
     if route_problem not in {"no_plan", "no_plan_or_label"}:
         body += "<!-- genesis-architecture-plan:existing-plan -->\n"
     route_labels = ("genesis-autonomous",)
