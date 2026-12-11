@@ -884,3 +884,24 @@ def test_issue_number_match_is_exact_not_prefix(monkeypatch):
     })
     assert not module._live_agentic_worker_exists("owner/repo", "token", issue_number=384)
     assert module._live_agentic_worker_exists("owner/repo", "token", issue_number=3840)
+
+
+def test_incomplete_architecture_route_cannot_starve_one_slot_lane(monkeypatch, tmp_path, capsys):
+    target = "genesis/architecture_extensions/new_module.py"
+    architecture = _issue(1127, "2026-01-01T00:00:00Z", labels=("genesis-autonomous",), body=(
+        f"- **Target:** `{target}`\n"
+        "- **Task type:** `architecture_expansion`\n"
+        f"- **Architecture new target:** `{target}`\n"
+    ))
+    ordinary = _issue(43, "2026-01-02T00:00:00Z", body="- **Target:** `genesis/example.py`\n")
+    issues = [architecture, ordinary]
+    monkeypatch.setattr(module.agentic, "ROOT", tmp_path)
+    monkeypatch.setattr(module, "DEVELOPMENT_SLOTS", 1)
+    monkeypatch.setattr(module, "_parallel_routable_issues", lambda *args, **kwargs: issues)
+
+    assert module._lane_routable_issues("owner/repo", "token", all_open=issues) == [ordinary]
+    assert "architecture_creation_route_missing" in capsys.readouterr().out
+
+    architecture["body"] += "<!-- genesis-architecture-plan:existing-plan -->\n"
+    architecture["labels"].append({"name": "genesis-architecture-route"})
+    assert module._lane_routable_issues("owner/repo", "token", all_open=issues) == [architecture]
