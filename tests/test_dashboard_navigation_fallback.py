@@ -98,3 +98,19 @@ def test_pages_workflow_builds_hash_navigation_before_static_render():
     assert 'python scripts/dashboard_navigation_fallback.py' in workflow
     assert workflow.index('python scripts/self_evaluation_dashboard.py') < workflow.index('python scripts/dashboard_navigation_fallback.py')
     assert workflow.index('python scripts/dashboard_navigation_fallback.py') < workflow.index('python scripts/render_static_dashboard.py')
+
+
+def test_pages_artifact_already_contains_target_aware_fallback(tmp_path: Path):
+    source = Path(__file__).resolve().parents[1] / nav.DASHBOARD
+    artifact = tmp_path / "index.html"
+    original = source.read_text(encoding="utf-8")
+    artifact.write_text(original, encoding="utf-8")
+
+    # Deploy Genesis Pages copies this file without running the converter.
+    # Deploying it must never depend on a build-time conversion of buttons.
+    nav.patch_navigation(artifact)
+    assert artifact.read_text(encoding="utf-8") == original
+    assert original.count('aria-current="page"') == 1
+    for view in ("overview", "evolution", "issues", "tasks", "peers", "activity", "prs", "reports", "chat"):
+        assert f'data-view="{view}" href="#view-{view}"' in original
+        assert f'body:has(#view-{view}:target) .nav a[data-view="{view}"]' in original
