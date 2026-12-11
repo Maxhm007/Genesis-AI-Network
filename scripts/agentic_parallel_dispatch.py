@@ -486,14 +486,18 @@ LIVE_RUN_STATUSES = ("queued", "in_progress", "waiting", "pending", "requested")
 WAITING_RUN_STATUSES = ("queued", "waiting", "pending", "requested")
 
 
-def _pending_solver_run_exists(repository: str, token: str) -> bool:
+def _pending_solver_run_exists(
+    repository: str, token: str, diagnostic: dict[str, object] | None = None
+) -> bool:
     """Return whether a solver run is already waiting for the single lane.
 
     GitHub keeps only one pending run per concurrency group; dispatching
     another would cancel the waiting one before it starts and leave its Issue
     reserved until the orphan reclaim runs.
     """
-    return _live_agentic_worker_exists(repository, token, statuses=WAITING_RUN_STATUSES)
+    return _live_agentic_worker_exists(
+        repository, token, statuses=WAITING_RUN_STATUSES, diagnostic=diagnostic
+    )
 
 
 def _live_agentic_worker_exists(
@@ -502,6 +506,7 @@ def _live_agentic_worker_exists(
     *,
     statuses: tuple[str, ...] = LIVE_RUN_STATUSES,
     issue_number: int | None = None,
+    diagnostic: dict[str, object] | None = None,
 ) -> bool:
     """Find live solver runs, optionally restricted to a specific Issue.
 
@@ -509,8 +514,16 @@ def _live_agentic_worker_exists(
     A run for a DIFFERENT issue cannot justify preserving an orphaned label.
     Legacy/DeepSeek/bounded worker runs with no authoritative issue number are
     conservatively treated as possibly matching: never reclaim on ambiguity.
-    GitHub Actions lookup errors also fail closed.
+    GitHub Actions lookup errors also fail closed. Diagnostics deliberately
+    use fixed reason codes, never raw response bodies or exception text.
     """
+    def blocked(reason: str, status: str, run_id: object = None) -> bool:
+        if diagnostic is not None:
+            diagnostic.update(reason=reason, query_status=status)
+            if type(run_id) is int and run_id > 0:
+                diagnostic["run_id"] = run_id
+        return True
+
     for status in statuses:
         try:
             payload = agentic.request(
@@ -518,29 +531,48 @@ def _live_agentic_worker_exists(
                 f"/actions/runs?status={status}&per_page=100",
             )
         except Exception:
-            return True
-        runs = payload.get("workflow_runs", []) if isinstance(payload, dict) else []
+            return blocked("github_lookup_failed", status)
+        if not isinstance(payload, dict):
+            return blocked("github_response_invalid", status)
+        # A missing list is not evidence that the queue is empty.
+        runs = payload.get("workflow_runs")
         if not isinstance(runs, list):
-            return True
-        if isinstance(payload, dict) and int(payload.get("total_count") or 0) > len(runs):
+            return blocked("github_response_invalid", status)
+        total_count = payload.get("total_count")
+        if type(total_count) is not int or total_count < len(runs):
+            return blocked("github_response_invalid", status)
+        if total_count > len(runs):
             # A truncated live-run page cannot safely prove absence of a worker.
-            return True
+            return blocked("github_results_truncated", status)
         for run in runs:
-            if run.get("event") != "workflow_dispatch":
+            if not isinstance(run, dict):
+                return blocked("github_response_invalid", status)
+            event = run.get("event")
+            if not isinstance(event, str) or not re.fullmatch(r"[a-z_][a-z0-9_]*", event):
+                return blocked("github_response_invalid", status)
+            if event != "workflow_dispatch":
                 continue
-            workflow_path = str(run.get("path") or "").split("@", 1)[0]
-            if workflow_path not in {
-                ".github/workflows/genesis-agentic-strategy-worker.yml",
-                ".github/workflows/genesis-deepseek-agentic-solver.yml",
-                ".github/workflows/genesis-bounded-repair-worker.yml",
-            } and str(run.get("name") or "") not in {
+            raw_path, name = run.get("path"), run.get("name")
+            workflow_path = raw_path.split("@", 1)[0] if isinstance(raw_path, str) else ""
+            workflow_name = name.strip() if isinstance(name, str) else ""
+            is_solver_name = workflow_name in {
                 "Genesis Agentic Strategy Worker",
                 "Genesis DeepSeek Agentic Solver",
                 "Genesis Bounded Repair Worker",
+            }
+            # A custom display name alone cannot establish that a run is unrelated.
+            if not is_solver_name and not re.fullmatch(
+                r"[.]github/workflows/[^/]+[.]ya?ml", workflow_path
+            ):
+                return blocked("github_response_invalid", status)
+            if not is_solver_name and workflow_path not in {
+                ".github/workflows/genesis-agentic-strategy-worker.yml",
+                ".github/workflows/genesis-deepseek-agentic-solver.yml",
+                ".github/workflows/genesis-bounded-repair-worker.yml",
             }:
                 continue
             if issue_number is None:
-                return True
+                return blocked("solver_waiting", status, run.get("id"))
             # GitHub exposes custom run-name as display_title; 'name' is the
             # workflow's static name on some API versions.
             title = str(run.get("display_title") or run.get("name") or "")
@@ -742,7 +774,12 @@ def main() -> int:
 
     active_before = _active_issue_numbers_from_issues(routing_snapshot)
     free_slots = max(0, MAX_PARALLEL - len(active_before))
-    pending_solver_run = bool(free_slots) and _pending_solver_run_exists(repository, token)
+    pending_solver_check: dict[str, object] = {
+        "reason": "no_waiting_solver" if free_slots else "no_free_slot",
+    }
+    pending_solver_run = bool(free_slots) and _pending_solver_run_exists(
+        repository, token, pending_solver_check
+    )
     if pending_solver_run:
         free_slots = 0
     dispatched: list[dict] = []
@@ -812,6 +849,7 @@ def main() -> int:
         "noop_results": noops,
         "dispatch_attempts": attempts,
         "pending_solver_run_blocked_dispatch": pending_solver_run,
+        "pending_solver_check": pending_solver_check,
         "active_after": sorted(set(active_before + [int(row.get("issue_number") or 0) for row in dispatched if int(row.get("issue_number") or 0) > 0])),
         "legacy_dependencies_released": released,
         "capability_escalation": "enabled",

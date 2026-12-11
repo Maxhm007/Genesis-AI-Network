@@ -1,8 +1,11 @@
+import json
 from datetime import datetime, timezone
 
 import pytest
 
 import scripts.agentic_parallel_dispatch as module
+
+REAL_PENDING_SOLVER_RUN_EXISTS = module._pending_solver_run_exists
 
 
 @pytest.fixture(autouse=True)
@@ -32,11 +35,11 @@ def _issue(number: int, created_at: str, *, labels=(), body=""):
 ])
 def test_live_worker_with_dynamic_run_name_prevents_reservation_reclaim(monkeypatch, status, workflow):
     def request(repository, token, method, path, *args):
-        return {"workflow_runs": [{
+        return {"total_count": 1, "workflow_runs": [{
             "name": "Issue #867 — evidence_first",
             "event": "workflow_dispatch",
             "path": f".github/workflows/{workflow}@refs/heads/main",
-        }]} if f"status={status}&" in path else {"workflow_runs": []}
+        }]} if f"status={status}&" in path else {"total_count": 0, "workflow_runs": []}
 
     monkeypatch.setattr(module.agentic, "request", request)
     monkeypatch.setattr(module.policy, "_all_open_issues_fifo", lambda *args: pytest.fail("live worker must keep its reservation"))
@@ -45,7 +48,7 @@ def test_live_worker_with_dynamic_run_name_prevents_reservation_reclaim(monkeypa
 
 
 def test_unrelated_live_workflow_does_not_block_recovery(monkeypatch):
-    monkeypatch.setattr(module.agentic, "request", lambda *args: {"workflow_runs": [{
+    monkeypatch.setattr(module.agentic, "request", lambda *args: {"total_count": 1, "workflow_runs": [{
         "name": "Genesis Agentic Lab Recovery",
         "event": "workflow_dispatch",
         "path": ".github/workflows/genesis-agentic-lab-recovery.yml",
@@ -54,7 +57,7 @@ def test_unrelated_live_workflow_does_not_block_recovery(monkeypatch):
 
 
 def test_push_baseline_validation_does_not_block_recovery(monkeypatch):
-    monkeypatch.setattr(module.agentic, "request", lambda *args: {"workflow_runs": [{
+    monkeypatch.setattr(module.agentic, "request", lambda *args: {"total_count": 1, "workflow_runs": [{
         "name": "Issue #validation — push",
         "event": "push",
         "path": ".github/workflows/genesis-agentic-strategy-worker.yml",
@@ -63,7 +66,7 @@ def test_push_baseline_validation_does_not_block_recovery(monkeypatch):
 
 
 def test_legacy_dispatched_worker_name_keeps_reservation(monkeypatch):
-    monkeypatch.setattr(module.agentic, "request", lambda *args: {"workflow_runs": [{
+    monkeypatch.setattr(module.agentic, "request", lambda *args: {"total_count": 1, "workflow_runs": [{
         "name": "Genesis DeepSeek Agentic Solver",
         "event": "workflow_dispatch",
     }]})
@@ -660,11 +663,11 @@ def test_noop_cooldown_marker_is_recorded_once_per_window(monkeypatch):
 def test_pending_solver_run_detection_ignores_running_workers(monkeypatch, status, expected):
     def request(_repo, _token, _method, path):
         if f"status={status}" in path:
-            return {"workflow_runs": [{
+            return {"total_count": 1, "workflow_runs": [{
                 "event": "workflow_dispatch",
                 "path": ".github/workflows/genesis-agentic-strategy-worker.yml@refs/heads/main",
             }]}
-        return {"workflow_runs": []}
+        return {"total_count": 0, "workflow_runs": []}
 
     monkeypatch.setattr(module.agentic, "request", request)
     assert module._live_agentic_worker_exists("o/r", "t", statuses=module.WAITING_RUN_STATUSES) is expected
@@ -692,6 +695,114 @@ def test_main_does_not_dispatch_over_a_waiting_solver_run(monkeypatch):
 
 
 
+@pytest.mark.parametrize(
+    ("scenario", "expected"),
+    [
+        ("queued", {"reason": "solver_waiting", "query_status": "queued", "run_id": 123}),
+        ("unavailable", {"reason": "github_lookup_failed", "query_status": "waiting"}),
+        ("malformed", {"reason": "github_response_invalid", "query_status": "waiting"}),
+        ("missing_runs", {"reason": "github_response_invalid", "query_status": "waiting"}),
+        ("empty_response", {"reason": "github_response_invalid", "query_status": "waiting"}),
+        ("missing_count", {"reason": "github_response_invalid", "query_status": "waiting"}),
+        ("null_count", {"reason": "github_response_invalid", "query_status": "waiting"}),
+        ("bool_count", {"reason": "github_response_invalid", "query_status": "waiting"}),
+        ("negative_count", {"reason": "github_response_invalid", "query_status": "waiting"}),
+        ("fractional_count", {"reason": "github_response_invalid", "query_status": "waiting"}),
+        ("count_mismatch", {"reason": "github_response_invalid", "query_status": "waiting"}),
+        ("missing_event", {"reason": "github_response_invalid", "query_status": "waiting"}),
+        ("missing_workflow", {"reason": "github_response_invalid", "query_status": "waiting"}),
+        ("ambiguous_workflow_name", {"reason": "github_response_invalid", "query_status": "waiting"}),
+        ("empty_queue", {"reason": "no_waiting_solver"}),
+        ("truncated", {"reason": "github_results_truncated", "query_status": "waiting"}),
+        ("clear", {"reason": "no_waiting_solver"}),
+    ],
+)
+def test_main_reports_pending_solver_check_without_changing_safety(
+    monkeypatch, capsys, scenario, expected
+):
+    monkeypatch.setenv("GITHUB_REPOSITORY", "owner/repo")
+    monkeypatch.setenv("GITHUB_TOKEN", "token")
+    monkeypatch.setattr(module.policy, "_all_open_issues_fifo", lambda *args: [])
+    monkeypatch.setattr(module.policy, "_restore_agentic_visibility", lambda *args: [])
+    monkeypatch.setattr(module.policy, "_terminalize_non_actionable_issues", lambda *args: [])
+    monkeypatch.setattr(module.agentic, "release_ready_capability_dependencies", lambda *args: [])
+    monkeypatch.setattr(module.policy, "_decompose_oldest_issue", lambda *args: {"status": "idle"})
+    monkeypatch.setattr(
+        module, "_pending_solver_run_exists", REAL_PENDING_SOLVER_RUN_EXISTS
+    )
+
+    def request(_repo, _token, method, path):
+        assert method == "GET"
+        if scenario == "queued" and "status=queued" in path:
+            return {"total_count": 1, "workflow_runs": [{
+                "id": 123,
+                "event": "workflow_dispatch",
+                "path": ".github/workflows/genesis-deepseek-agentic-solver.yml",
+            }]}
+        if "status=waiting" in path:
+            if scenario == "unavailable":
+                raise RuntimeError("sensitive upstream detail must not be logged")
+            if scenario == "malformed":
+                return {"workflow_runs": None}
+            if scenario == "missing_runs":
+                return {"total_count": 0}
+            if scenario == "empty_response":
+                return {}
+            invalid = {
+                "missing_count": {"workflow_runs": []},
+                "null_count": {"total_count": None, "workflow_runs": []},
+                "bool_count": {"total_count": False, "workflow_runs": []},
+                "negative_count": {"total_count": -1, "workflow_runs": []},
+                "fractional_count": {"total_count": 0.5, "workflow_runs": []},
+                "count_mismatch": {"total_count": 0, "workflow_runs": [{"event": "push"}]},
+                "missing_event": {"total_count": 1, "workflow_runs": [{}]},
+                "missing_workflow": {"total_count": 1, "workflow_runs": [{"event": "workflow_dispatch"}]},
+                "ambiguous_workflow_name": {"total_count": 1, "workflow_runs": [{
+                    "event": "workflow_dispatch", "name": "Issue #867 — evidence_first",
+                }]},
+            }
+            if scenario in invalid:
+                return invalid[scenario]
+            if scenario == "truncated":
+                return {"total_count": 101, "workflow_runs": []}
+        if scenario == "empty_queue":
+            return {"total_count": 0, "workflow_runs": []}
+        # A waiting, unrelated workflow must not block this solver queue.
+        return {"total_count": 1, "workflow_runs": [{
+            "id": 456,
+            "event": "workflow_dispatch",
+            "path": ".github/workflows/gene-pulse.yml",
+        }]}
+
+    attempted = []
+    monkeypatch.setattr(module.agentic, "request", request)
+    monkeypatch.setattr(
+        module.agentic, "reserve_and_dispatch",
+        lambda *args: attempted.append(True) or {"status": "idle"},
+    )
+    assert module.main() == 0
+    output = capsys.readouterr().out
+    result = json.loads(output.splitlines()[-1])
+    assert result["pending_solver_check"] == expected
+    queue_clear = scenario in {"clear", "empty_queue"}
+    assert result["pending_solver_run_blocked_dispatch"] is (not queue_clear)
+    assert attempted == ([True] if queue_clear else [])
+    assert "sensitive upstream detail" not in output
+
+
+@pytest.mark.parametrize("bad_payload", [
+    {"workflow_runs": []},
+    {"total_count": 1, "workflow_runs": [{}]},
+    {"total_count": 1, "workflow_runs": [{"event": "workflow_dispatch", "name": {}}]},
+])
+def test_unknown_queue_preserves_stale_reservation(monkeypatch, bad_payload):
+    stale = _issue(384, "2026-09-20T00:00:00Z", labels=("genesis-repair-in-progress",))
+    stale["updated_at"] = "2026-09-20T00:00:00Z"
+    monkeypatch.setattr(module.agentic, "request", lambda *args: bad_payload)
+    monkeypatch.setattr(module.agentic, "remove_label", lambda *args: pytest.fail("unknown is not empty"))
+    assert module._reclaim_orphaned_reservations("owner/repo", "token", [stale]) == []
+
+
 def test_reclaim_old_384_reservation_while_other_issue_worker_is_running(monkeypatch):
     """One unrelated worker must not monopolize an abandoned Issue #384 label."""
     current = datetime.now(timezone.utc)
@@ -705,13 +816,13 @@ def test_reclaim_old_384_reservation_while_other_issue_worker_is_running(monkeyp
     def request(repo, token, method, path, *args):
         if path.startswith("/actions/runs?"):
             if "status=in_progress" in path:
-                return {"workflow_runs": [{
+                return {"total_count": 1, "workflow_runs": [{
                     "name": "Genesis Agentic Strategy Worker",
                     "display_title": "Issue #386 — evidence_first",
                     "event": "workflow_dispatch",
                     "path": ".github/workflows/genesis-agentic-strategy-worker.yml@refs/heads/main",
                 }]}
-            return {"workflow_runs": []}
+            return {"total_count": 0, "workflow_runs": []}
         raise AssertionError(path)
 
     monkeypatch.setattr(module.agentic, "request", request)
@@ -725,12 +836,12 @@ def test_matching_issue_worker_retains_stale_reservation(monkeypatch):
     stale["updated_at"] = "2026-09-20T00:00:00Z"
 
     def request(repo, token, method, path, *args):
-        return {"workflow_runs": [{
+        return {"total_count": 1, "workflow_runs": [{
             "name": "Genesis Agentic Strategy Worker",
             "display_title": "Issue #384 — alternative_implementation",
             "event": "workflow_dispatch",
             "path": ".github/workflows/genesis-agentic-strategy-worker.yml",
-        }]} if "status=in_progress" in path else {"workflow_runs": []}
+        }]} if "status=in_progress" in path else {"total_count": 0, "workflow_runs": []}
 
     monkeypatch.setattr(module.agentic, "request", request)
     monkeypatch.setattr(module.agentic, "remove_label", lambda *args: pytest.fail("must not release owned reservation"))
@@ -745,7 +856,7 @@ def test_matching_issue_worker_retains_stale_reservation(monkeypatch):
 def test_unknown_live_worker_identity_blocks_unsafe_reclaim(monkeypatch, run):
     stale = _issue(384, "2026-09-20T00:00:00Z", labels=("genesis-repair-in-progress",))
     stale["updated_at"] = "2026-09-20T00:00:00Z"
-    monkeypatch.setattr(module.agentic, "request", lambda *args: {"workflow_runs": [run]})
+    monkeypatch.setattr(module.agentic, "request", lambda *args: {"total_count": 1, "workflow_runs": [run]})
     monkeypatch.setattr(module.agentic, "remove_label", lambda *args: pytest.fail("must preserve on ambiguity"))
     assert module._reclaim_orphaned_reservations("owner/repo", "token", [stale]) == []
 
@@ -763,6 +874,7 @@ def test_truncated_actions_run_list_preserves_reservation(monkeypatch):
 
 def test_issue_number_match_is_exact_not_prefix(monkeypatch):
     monkeypatch.setattr(module.agentic, "request", lambda *args: {
+        "total_count": 1,
         "workflow_runs": [{
             "name": "Genesis Agentic Strategy Worker",
             "display_title": "Issue #3840 — evidence_first",
