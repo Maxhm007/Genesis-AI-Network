@@ -167,11 +167,23 @@ def autonomous_claim_exists(issue_number: int) -> bool:
     return False
 
 
+# GitHub stops accepting new comments at this capacity. The source issue
+# needs room for both the problem record and the later dispatch/claim record.
+GITHUB_ISSUE_COMMENT_LIMIT = 2500
+SOURCE_COMMENTS_PER_ATTEMPT = 2
+
+
 def select_autonomous_issue() -> dict | None:
     candidates = []
     for issue in open_development_issues():
         number = int(issue.get("number") or 0)
-        if number <= 0 or autonomous_claim_exists(number):
+        if number <= 0:
+            continue
+        comment_count = issue.get("comments")
+        if isinstance(comment_count, int) and comment_count > GITHUB_ISSUE_COMMENT_LIMIT - SOURCE_COMMENTS_PER_ATTEMPT:
+            print(f"Deferring Genesis issue #{number}: insufficient room for both required source comments.")
+            continue
+        if autonomous_claim_exists(number):
             continue
         labels = {
             str(item.get("name") or "") if isinstance(item, dict) else str(item)
