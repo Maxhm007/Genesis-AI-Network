@@ -43,14 +43,15 @@ async function loadSelfImprovements(){
 
 async function fetchOpenIssues(){
   const all=[];
-  for(let page=1;page<=3;page++){
+  // Keep requests bounded, but never report a truncated page set as complete.
+  for(let page=1;page<=10;page++){
     const response=await fetch(`${API}/issues?state=open&per_page=100&page=${page}`,{cache:'no-store'});
     if(!response.ok)throw new Error('issues '+response.status);
     const items=await response.json();
     all.push(...items.filter(item=>!item.pull_request));
-    if(items.length<100)break;
+    if(items.length<100)return all;
   }
-  return all;
+  throw new Error('issue pagination limit reached');
 }
 const hasLabel=(issue,name)=>(issue.labels||[]).some(label=>(typeof label==='string'?label:label.name)===name);
 const issueTarget=issue=>{const match=String(issue?.body||'').match(/-\s+\*\*Target:\*\*\s+`([^`]+)`/);return match?match[1]:'';};
@@ -82,7 +83,9 @@ async function loadIssueSolver(){
     document.querySelector('#solverRouting').textContent='—';
     document.querySelector('#solverOther').textContent='—';
     repairStage.classList.remove('live');
-    currentRepair.innerHTML='<span class="warn">Live Issue Solver data unavailable — GitHub API may be rate-limited or temporarily unavailable.</span>';
+    currentRepair.innerHTML=e.message==='issue pagination limit reached'
+      ? '<span class="warn">Too many open issues to show complete counts. <a href="https://github.com/Maxhm007/Genesis-AI-Network/issues">View the queue on GitHub</a>.</span>'
+      : '<span class="warn">Live Issue Solver data unavailable — GitHub API may be rate-limited or temporarily unavailable.</span>';
   }
 }
 
