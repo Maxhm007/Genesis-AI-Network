@@ -20,6 +20,7 @@ body:has(.view:target) .nav a.active{background:transparent;color:#9eb2c8;box-sh
 body:has(#view-overview:target) .nav a[data-view="overview"],body:has(#view-evolution:target) .nav a[data-view="evolution"],body:has(#view-issues:target) .nav a[data-view="issues"],body:has(#view-tasks:target) .nav a[data-view="tasks"],body:has(#view-peers:target) .nav a[data-view="peers"],body:has(#view-activity:target) .nav a[data-view="activity"],body:has(#view-prs:target) .nav a[data-view="prs"],body:has(#view-reports:target) .nav a[data-view="reports"],body:has(#view-chat:target) .nav a[data-view="chat"]{background:#15304a;color:#fff;box-shadow:inset 3px 0 0 var(--cyan)}
 
 </style>
+<script src="./issue-solver.js" defer></script>
 </head>
 <body>
 <aside class="side">
@@ -69,7 +70,25 @@ body:has(#view-overview:target) .nav a[data-view="overview"],body:has(#view-evol
     <div class="card s6"><div class="label">Post-Promotion Impact</div><div id="impactList" class="stack" style="margin-top:10px"></div></div>
   </div>
 </section>
-<section class="view" id="view-issues"><div class="head"><div><h2>Issues</h2><p>Operational conditions and durable work generations.</p></div></div><div class="grid"><div class="card s4"><div class="label">Open</div><div id="iOpen" class="value">—</div></div><div class="card s4"><div class="label">Blocked</div><div id="iBlocked" class="value">—</div></div><div class="card s4"><div class="label">Resolved</div><div id="iResolved" class="value">—</div></div><div class="card s12"><div class="label">Current Operational Targets</div><div id="targets" class="stack" style="margin-top:10px"></div></div></div></section>
+<section class="view" id="view-issues"><div class="head"><div><h2>Issues</h2><p>Operational conditions and durable work generations.</p></div></div><div class="grid"><div class="card s4"><div class="label">Open</div><div id="iOpen" class="value">—</div></div><div class="card s4"><div class="label">Blocked</div><div id="iBlocked" class="value">—</div></div><div class="card s4"><div class="label">Resolved</div><div id="iResolved" class="value">—</div></div><div class="card s12"><div class="label">Current Operational Targets</div><div id="targets" class="stack" style="margin-top:10px"></div></div>
+<div class="card s12" id="issue-solver" aria-labelledby="issue-solver-title">
+  <div class="label">Autonomous engineering</div>
+  <h3 id="issue-solver-title">Issue Solver</h3>
+  <p>GitHub issues enter the queue, receive a target and repair lane, then move through a bounded repair and independent validation. An issue only closes after the exact fix is verified.</p>
+  <div class="stats">
+    <div class="stat"><b id="solver-open">—</b><span>Open issues</span></div>
+    <div class="stat"><b id="solver-active">—</b><span>Active bounded repairs</span></div>
+    <div class="stat"><b id="solver-routing">—</b><span>Needs routing</span></div>
+    <div class="stat"><b id="solver-specialist">—</b><span>Specialist handoff pending</span></div>
+  </div>
+  <div class="stack" style="margin-top:10px">
+    <div id="solver-result" role="status">Live queue data is unavailable until loaded.</div>
+    <div><button class="refresh" type="button" id="solver-refresh">Refresh queue</button>
+      <a href="https://github.com/Maxhm007/Genesis-AI-Network/issues">View GitHub issues</a></div>
+  </div>
+  <p class="cap">If an attempt is exhausted, Genesis records the blocker and can try a different strategy, decompose the work or wait for a capability. A retry or handoff is not a verified fix.</p>
+</div>
+</div></section>
 <section class="view" id="view-tasks"><div class="head"><div><h2>Tasks</h2><p>Persistent shared queue state.</p></div></div><div class="card"><div id="taskStats" class="stats"></div></div></section>
 <section class="view" id="view-peers"><div class="head"><div><h2>Peer Network</h2><p>Availability, workflow health and quorum.</p></div><span id="quorum" class="pill">—</span></div><div id="peerGrid" class="peers"></div></section>
 <section class="view" id="view-activity"><div class="head"><div><h2>Activity</h2><p>Recent engineering, learning and validation commits.</p></div></div><div class="card"><div id="activity" class="stack"></div></div></section>
