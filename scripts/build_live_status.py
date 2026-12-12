@@ -141,7 +141,8 @@ def parse_hourly(text: str) -> dict[str, Any]:
     if match:
         strategy = {"directives": int(match.group(1)), "quarantined_total": int(match.group(2))}
 
-    attribution = {"autonomous": 0, "assisted": 0, "owner": 0, "proven_cycles": 0}
+    # No attribution line means no available evidence, not a measured zero.
+    attribution: dict[str, int] = {}
     match = re.search(
         r"Development attribution:\s*autonomous=(\d+)\s*\|\s*assisted=(\d+)\s*\|\s*owner=(\d+)\s*\|\s*proven_cycles=(\d+)",
         text,
@@ -498,10 +499,10 @@ def main() -> None:
             "solved_issues": total_solved,
         },
         "verified_autonomy": {
-            "autonomous_promotions": attribution.get("autonomous", 0),
-            "assisted_promotions": attribution.get("assisted", 0),
-            "owner_promotions": attribution.get("owner", 0),
-            "proven_cycles": attribution.get("proven_cycles", 0),
+            "autonomous_promotions": attribution.get("autonomous"),
+            "assisted_promotions": attribution.get("assisted"),
+            "owner_promotions": attribution.get("owner"),
+            "proven_cycles": attribution.get("proven_cycles"),
         },
         "genes": genes,
         "nodes": nodes,

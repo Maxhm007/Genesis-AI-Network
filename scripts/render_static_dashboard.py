@@ -17,6 +17,10 @@ def _num(value: Any, default: int = 0) -> int:
         return default
 
 
+def _verified_count(value: Any) -> str:
+    return str(value) if type(value) is int and value >= 0 else "—"
+
+
 def _replace_text(source: str, element_id: str, value: Any) -> str:
     safe = html_lib.escape(str(value), quote=False)
     pattern = re.compile(
@@ -82,9 +86,9 @@ def values(payload: dict[str, Any]) -> dict[str, str]:
     total = _num(cov.get("total"))
     below = _num(cov.get("below_reference"))
     unmeasured = _num(cov.get("unmeasured"))
-    autonomous = _num(auto.get("autonomous_promotions"))
-    assisted = _num(auto.get("assisted_promotions"))
-    owner = _num(auto.get("owner_promotions"))
+    autonomous = _verified_count(auto.get("autonomous_promotions"))
+    assisted = _verified_count(auto.get("assisted_promotions"))
+    owner = _verified_count(auto.get("owner_promotions"))
     peer_available = _num(network.get("available_peers"))
     peer_total = _num(network.get("total_peers"))
 
@@ -93,7 +97,9 @@ def values(payload: dict[str, Any]) -> dict[str, str]:
         _num(sde.get("autonomous_pr_promotions"), _num(attr.get("genesis_autonomous"))),
     )
     genesis_main = _num(sde.get("genesis_authored_main_commits"))
-    strict = _num(sde.get("strict_verified_cycles"), autonomous)
+    strict = _verified_count(sde.get("strict_verified_cycles"))
+    if sde.get("strict_verified_cycles") is None:
+        strict = autonomous
     attr_assisted = _num(attr.get("assisted"))
     attr_owner = _num(attr.get("owner"))
 
@@ -103,14 +109,14 @@ def values(payload: dict[str, Any]) -> dict[str, str]:
         "sideUpdated": f"Snapshot {generated}",
         "heroTitle": f"{gene_name} · {state}",
         "heroText": hero_text,
-        "heroAuto": str(autonomous),
+        "heroAuto": autonomous,
         "ai": f"{_num(payload.get('ai_capability'))}/100",
         "coverage": f"{measured}/{total}",
         "coverageCap": f"{below} measured below · {unmeasured} unmeasured",
         "growth": str(_num(growth.get("active"))),
         "quarantined": str(_num(strategy.get("quarantined_total"), _num(tasks.get("quarantined")))),
         "strategyCap": f"{_num(strategy.get('directives'))} strategy-change directive(s)",
-        "autonomy": str(autonomous),
+        "autonomy": autonomous,
         "autonomyCap": f"Assisted {assisted} · Owner {owner}",
         "peers": f"{peer_available}/{peer_total}",
         "peersCap": f"{_num(network.get('peer_availability'))}% availability · quorum {network.get('quorum') or '—'}",
@@ -123,7 +129,7 @@ def values(payload: dict[str, Any]) -> dict[str, str]:
         "iOpen": str(_num(issues.get("open"))),
         "iBlocked": str(_num(issues.get("blocked"))),
         "iResolved": str(_num(issues.get("resolved"))),
-        "autoStrict": str(strict),
+        "autoStrict": strict,
         "autoPr": str(historical),
         "autoMain": str(genesis_main),
         "autoOther": f"{attr_assisted} / {attr_owner}",
