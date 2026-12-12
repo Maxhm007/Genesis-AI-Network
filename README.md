@@ -151,6 +151,8 @@ Genesis does **not** currently claim to have a complete blockchain consensus net
 
 ## Quick start
 
+To check or troubleshoot the hosted dashboard, see [Dashboard publishing](docs/DASHBOARD_PUBLISHING.md).
+
 ### Requirements
 
 - Python 3.12 recommended
