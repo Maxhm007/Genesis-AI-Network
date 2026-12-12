@@ -127,7 +127,6 @@ async function loadAll(){try{const r=await fetch('./status.json?ts='+Date.now(),
     if (typeof window.switchView === 'function') window.switchView(view);
     setCurrent(view);
   }
-  navItems.forEach((item) => item.addEventListener('click', () => setCurrent(item.dataset.view)));
   window.addEventListener('hashchange', syncFromLocation);
   syncFromLocation();
 })();

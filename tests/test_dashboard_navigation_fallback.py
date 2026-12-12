@@ -46,7 +46,6 @@ def test_navigation_fallback_exposes_current_item_to_assistive_technology(tmp_pa
     assert "item.setAttribute('aria-current', 'page')" in html
     assert "item.removeAttribute('aria-current')" in html
     assert "window.addEventListener('hashchange'" in html
-    assert "item.addEventListener('click'" in html
 
 
 def test_navigation_fallback_hashchange_synchronizes_full_dashboard_state(tmp_path: Path):
@@ -114,3 +113,61 @@ def test_pages_artifact_already_contains_target_aware_fallback(tmp_path: Path):
     for view in ("overview", "evolution", "issues", "tasks", "peers", "activity", "prs", "reports", "chat"):
         assert f'data-view="{view}" href="#view-{view}"' in original
         assert f'body:has(#view-{view}:target) .nav a[data-view="{view}"]' in original
+
+
+def test_current_tab_follows_navigation_not_click_intent(tmp_path: Path):
+    import re
+    import shutil
+    import subprocess
+
+    import pytest
+
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("Node.js is required for the dashboard navigation test")
+
+    generated = tmp_path / "index.html"
+    generated.write_text(_page(), encoding="utf-8")
+    nav.patch_navigation(generated)
+    published = Path(__file__).resolve().parents[1] / nav.DASHBOARD
+    for page in (generated, published):
+        markup = page.read_text(encoding="utf-8")
+        script = next(
+            part for part in re.findall(r"<script>(.*?)</script>", markup, re.S)
+            if nav.ARIA_CURRENT_MARKER in part
+        )
+        program = r"""
+        const assert = require('node:assert/strict');
+        const vm = require('node:vm');
+        const fs = require('node:fs');
+        const items = ['overview', 'issues'].map(view => ({
+          dataset: {view}, current: false, events: {},
+          setAttribute() { this.current = true; },
+          removeAttribute() { this.current = false; },
+          addEventListener(event, callback) { this.events[event] = callback; }
+        }));
+        const events = {};
+        const location = {hash: '#view-overview'};
+        const window = {location,
+          addEventListener(event, callback) { events[event] = callback; }};
+        const document = {querySelectorAll: () => items};
+        vm.runInNewContext(fs.readFileSync(0, 'utf8'), {window, document});
+        const current = () => items.filter(x => x.current).map(x => x.dataset.view);
+        assert.deepEqual(current(), ['overview']);
+        // A modified or canceled click does not navigate the current page.
+        items[1].events.click?.({ctrlKey: true});
+        assert.deepEqual(current(), ['overview']);
+        items[1].events.click?.({defaultPrevented: true});
+        assert.deepEqual(current(), ['overview']);
+        // A real navigation and Back update the current page marker.
+        location.hash = '#view-issues';
+        events.hashchange();
+        assert.deepEqual(current(), ['issues']);
+        location.hash = '#view-overview';
+        events.hashchange();
+        assert.deepEqual(current(), ['overview']);
+        """
+        completed = subprocess.run(
+            [node, "-e", program], input=script, text=True, capture_output=True
+        )
+        assert completed.returncode == 0, f"{page.name}: {completed.stderr}"
