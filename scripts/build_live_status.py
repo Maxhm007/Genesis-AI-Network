@@ -346,8 +346,21 @@ def gene_snapshot(node: str, repo: str) -> dict[str, Any]:
     runs_payload = safe_api(f"/repos/{OWNER}/{repo}/actions/runs?per_page=40", {"workflow_runs": []})
     runs = runs_payload.get("workflow_runs", []) if isinstance(runs_payload, dict) else []
     commits = safe_api(f"/repos/{OWNER}/{repo}/commits?per_page=40", [])
-    issues_payload = safe_api(f"/repos/{OWNER}/{repo}/issues?state=all&per_page=100", [])
-    issues_only = [item for item in issues_payload if "pull_request" not in item] if isinstance(issues_payload, list) else []
+    issue_page_size = 100
+    issues_payload = safe_api(f"/repos/{OWNER}/{repo}/issues?state=all&per_page={issue_page_size}", None)
+    open_issues = closed_issues = total_issues = closure_rate = None
+    # A full page may have more rows; never publish it as a repository total.
+    if (
+        isinstance(issues_payload, list)
+        and len(issues_payload) < issue_page_size
+        and all(isinstance(item, dict) and item.get("state") in ("open", "closed") for item in issues_payload)
+    ):
+        issues_only = [item for item in issues_payload if "pull_request" not in item]
+        open_issues = sum(item["state"] == "open" for item in issues_only)
+        closed_issues = sum(item["state"] == "closed" for item in issues_only)
+        total_issues = open_issues + closed_issues
+        if total_issues:
+            closure_rate = round(closed_issues * 100 / total_issues)
 
     workflow_rate, workflow_ok, workflow_total = run_success_rate(runs)
     heal_rate, heal_ok, heal_total = run_success_rate(runs, r"Self Healing|Peer Healing")
@@ -380,11 +393,6 @@ def gene_snapshot(node: str, repo: str) -> dict[str, Any]:
                 )
             if len(recent_activity) >= 10:
                 break
-
-    open_issues = sum(1 for item in issues_only if item.get("state") == "open")
-    closed_issues = sum(1 for item in issues_only if item.get("state") == "closed")
-    total_issues = open_issues + closed_issues
-    closure_rate = round(closed_issues * 100 / total_issues) if total_issues else 100
 
     # Evidence-based dashboard composite, not the official Genesis AI capability score.
     solution_component = min(100, solution_count * 20)
@@ -469,8 +477,12 @@ def main() -> None:
         if len(candidate_prs) >= 8:
             break
 
-    total_pending = sum(gene["kpis"]["pending_issues"] for gene in genes.values())
-    total_solved = sum(gene["kpis"]["solved_issues"] for gene in genes.values())
+    def network_issue_total(key: str) -> int | None:
+        counts = [gene["kpis"][key] for gene in genes.values()]
+        return None if None in counts else sum(counts)
+
+    total_pending = network_issue_total("pending_issues")
+    total_solved = network_issue_total("solved_issues")
     network_self_dev = round(sum(gene["kpis"]["self_development_index"] for gene in genes.values()) / len(genes))
 
     capability = parsed.get("capability_evolution", {})
@@ -512,6 +524,10 @@ def main() -> None:
         "metric_notes": {
             "ai_capability": "Official competitive engineering score. Unmeasured benchmark families receive no frontier credit.",
             "verified_autonomy": "Counts only proven cycles reported by the Genesis autonomy-proof ledger; owner and assisted work are separate.",
+            "issue_counts": (
+                "Counts exclude pull requests. Null means a complete issue list was not verified; "
+                "the closure rate is also null for a verified empty list. Closed does not mean verified repaired."
+            ),
             "self_development_index": (
                 "Dashboard-only composite of recent workflow reliability, healing reliability and solution-commit evidence. "
                 "It is not the official AI capability score and does not establish autonomous attribution."
