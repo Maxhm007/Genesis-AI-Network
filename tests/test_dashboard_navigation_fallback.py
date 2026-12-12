@@ -136,6 +136,12 @@ def test_current_tab_follows_navigation_not_click_intent(tmp_path: Path):
             part for part in re.findall(r"<script>(.*?)</script>", markup, re.S)
             if nav.ARIA_CURRENT_MARKER in part
         )
+        # Run the dashboard's legacy click binding too, if still generated.
+        legacy_bindings = re.findall(
+            r"document\.querySelectorAll\('\.nav [^']+'\)\.forEach"
+            r"\(b=>b\.onclick=\(\)=>switchView\(b\.dataset\.view\)\);",
+            markup,
+        )
         program = r"""
         const assert = require('node:assert/strict');
         const vm = require('node:vm');
@@ -148,26 +154,35 @@ def test_current_tab_follows_navigation_not_click_intent(tmp_path: Path):
         }));
         const events = {};
         const location = {hash: '#view-overview'};
-        const window = {location,
+        let visible = 'overview';
+        function switchView(view) { visible = view; }
+        const window = {location, switchView,
           addEventListener(event, callback) { events[event] = callback; }};
         const document = {querySelectorAll: () => items};
-        vm.runInNewContext(fs.readFileSync(0, 'utf8'), {window, document});
+        vm.runInNewContext(fs.readFileSync(0, 'utf8'), {window, document, switchView});
         const current = () => items.filter(x => x.current).map(x => x.dataset.view);
         assert.deepEqual(current(), ['overview']);
         // A modified or canceled click does not navigate the current page.
-        items[1].events.click?.({ctrlKey: true});
-        assert.deepEqual(current(), ['overview']);
-        items[1].events.click?.({defaultPrevented: true});
-        assert.deepEqual(current(), ['overview']);
+        for (const event of [{ctrlKey: true}, {defaultPrevented: true}]) {
+          items[1].onclick?.(event);
+          items[1].events.click?.(event);
+          assert.deepEqual(current(), ['overview']);
+          assert.equal(visible, 'overview');
+        }
         // A real navigation and Back update the current page marker.
         location.hash = '#view-issues';
         events.hashchange();
         assert.deepEqual(current(), ['issues']);
+        assert.equal(visible, 'issues');
         location.hash = '#view-overview';
         events.hashchange();
         assert.deepEqual(current(), ['overview']);
+        assert.equal(visible, 'overview');
         """
         completed = subprocess.run(
-            [node, "-e", program], input=script, text=True, capture_output=True
+            [node, "-e", program],
+            input="\n".join([*legacy_bindings, script]),
+            text=True,
+            capture_output=True,
         )
         assert completed.returncode == 0, f"{page.name}: {completed.stderr}"

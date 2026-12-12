@@ -88,6 +88,13 @@ def patch_navigation(path: Path = DASHBOARD) -> None:
     # Progressive enhancement must bind to either anchors or legacy buttons.
     html = html.replace("document.querySelectorAll('.nav button')", "document.querySelectorAll('.nav [data-view]')")
 
+    # Legacy generated pages switch panels immediately on any click. Let the
+    # anchors commit navigation first, then update both panel and current link.
+    html = html.replace(
+        "document.querySelectorAll('.nav [data-view]').forEach(b=>b.onclick=()=>switchView(b.dataset.view));",
+        "",
+    )
+
     # Verify every nav target exists in the generated page.
     links = re.findall(r'<a[^>]*data-view="([^"]+)"[^>]*href="#view-([^"]+)"', html)
     if not links:
