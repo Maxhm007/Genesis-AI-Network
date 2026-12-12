@@ -284,12 +284,16 @@ def solution_from_commit(commit: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _has_workflow_outcome(run: dict[str, Any]) -> bool:
+    return run.get("status") == "completed" and run.get("conclusion") not in (None, "", "skipped", "neutral")
+
+
 def run_success_rate(runs: list[dict[str, Any]], pattern: str | None = None) -> tuple[int, int, int]:
     selected = []
     for run in runs:
         if pattern and not re.search(pattern, str(run.get("name", "")), re.I):
             continue
-        if run.get("status") == "completed":
+        if _has_workflow_outcome(run):
             selected.append(run)
     selected = selected[:20]
     if not selected:
@@ -299,17 +303,20 @@ def run_success_rate(runs: list[dict[str, Any]], pattern: str | None = None) -> 
 
 
 def node_health_from_runs(node: str, repo: str, runs: list[dict[str, Any]]) -> dict[str, Any]:
+    evidence = [
+        run for run in runs if run.get("status") != "completed" or _has_workflow_outcome(run)
+    ]
     preferred = next(
         (
             run
-            for run in runs
+            for run in evidence
             if re.search(
                 r"Self Healing|Peer Healing|Gene Pulse|Proactive Development|Gene Registry|attest",
                 str(run.get("name", "")),
                 re.I,
             )
         ),
-        runs[0] if runs else None,
+        evidence[0] if evidence else None,
     )
     if not preferred:
         return {"node": node, "repo": repo, "state": "unknown", "label": "No workflow evidence"}
