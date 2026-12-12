@@ -40,3 +40,11 @@ model-generated Python. It does not edit a repository, open a pull request,
 train a model, or modify the installed Android app.
 
 Phone speed, memory and battery behavior still need on-device measurement.
+
+## Run from the Android app
+
+With the local Termux model server already running, open the Android preview and
+tap **Start Offline Repair Proof**. The app shows before/after counts directly
+and saves its receipt privately. No Genesis API URL, bearer token, or GitHub
+access is needed for this sample. Only the fixed loopback model endpoint uses
+HTTP; remote Genesis endpoints remain HTTPS. The model is not bundled.
