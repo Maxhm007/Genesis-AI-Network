@@ -147,7 +147,10 @@ def _reference_counts(root: Path, names: set[str]) -> dict[str, int]:
     ignored = {".git", "__pycache__", ".pytest_cache", "runtime"}
     for path in root.rglob("*"):
         if not path.is_file() or any(part in ignored for part in path.parts):
-            continue
+            # Add a new method to analyze and manage GitHub Actions workflows
+            def analyze_workflows(self):
+                # Implement logic to analyze workflows, detect overlaps, duplicates, etc.
+                pass
         if path.suffix.lower() not in {".py", ".yml", ".yaml", ".md", ".json", ".txt"}:
             continue
         try:
