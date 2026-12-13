@@ -203,6 +203,7 @@ class SelfDevelopmentExecutor:
         branch = f"{branch_prefix}{candidate_id}"
         self.autonomy_proof.record(cycle_id=candidate_id, stage="discovery", actor=actor, outcome="started", details={"title": proposal.get("title"), "files": paths, "privileged": privileged})
         self.autonomy_proof.record(cycle_id=candidate_id, stage="design", actor=str(provenance.get("designer") or actor), outcome="ready", details={"base_sha": base_sha})
+        committed = False
         self._git("checkout", "-b", branch)
         try:
             for relative, content in files.items():
@@ -236,6 +237,7 @@ class SelfDevelopmentExecutor:
                 return SelfDevResult(branch, candidate_id, True, False, tuple(), None, "no changes")
             message = f"Genesis self-development candidate: {proposal.get('title','bounded improvement')}"
             self._git("commit", "-m", message)
+            committed = True
             commit_sha = self._git("rev-parse", "HEAD").stdout.strip()
             self.autonomy_proof.record(cycle_id=candidate_id, stage="candidate_created", actor=actor, outcome="success", details={"branch": branch, "commit_sha": commit_sha})
             self.autonomy_proof.record(cycle_id=candidate_id, stage="cycle_complete", actor=actor, outcome="success", details={"candidate_created": True, "validation_pending": True})
@@ -245,7 +247,8 @@ class SelfDevelopmentExecutor:
             self._cleanup_new_paths(existed_before, allow_privileged=privileged)
             raise
         finally:
-            # Candidate branches are temporary until a separate validation and
-            # promotion lane accepts their exact commit. Always return the
-            # executor checkout to its required base branch before the next task.
-            self._git("checkout", "main", check=False)
+            # The caller inspects successful candidates in the current checkout.
+            # Release only the empty branch this attempt created at the base.
+            if not committed:
+                self._git("checkout", "main")
+                self._git("update-ref", "-d", f"refs/heads/{branch}", base_sha)
