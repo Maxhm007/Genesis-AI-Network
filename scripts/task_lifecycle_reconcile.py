@@ -46,7 +46,7 @@ def _candidate_evidence() -> dict[str, str]:
         task = attempt.get("task") if isinstance(attempt, dict) else None
         candidate = attempt.get("candidate") if isinstance(attempt, dict) else None
         if not isinstance(task, dict) or not isinstance(candidate, dict):
-            print(json.dumps(result, sort_keys=True))
+            continue
         task_id = str(task.get("task_id", ""))
         commit_sha = str(candidate.get("commit_sha") or "")
         if task_id and commit_sha:
