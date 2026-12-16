@@ -431,6 +431,18 @@ jobs:
           for integration_attempt in 1 2 3; do
             git fetch origin main
             git checkout -B "genesis/agentic-integration-${ISSUE_NUMBER}-${GITHUB_RUN_ID}" origin/main
+            verify_review_probe=false
+            if [[ "$REVIEW_ONLY" == true ]] && {
+              [[ "$ISSUE_NUMBER" == 469 && "$TARGET" == scripts/task_lifecycle_reconcile.py ]] ||
+              [[ "$ISSUE_NUMBER" == 1303 && "$TARGET" == genesis/capabilities.py ]];
+            }; then
+              verify_review_probe=true
+              base_probe=$(python -m scripts.agentic_repair_probe "$ISSUE_NUMBER")
+              if [[ "$base_probe" != reproduces ]]; then
+                echo "::error::Issue-specific probe did not reproduce on the exact review base"
+                exit 1
+              fi
+            fi
             if ! git cherry-pick "$CANDIDATE_SHA"; then git cherry-pick --abort || true; continue; fi
             if [[ "$TARGET" == genesis/*.py ]]; then
               integrated_base=$(git rev-parse HEAD^)
@@ -467,6 +479,15 @@ jobs:
               exit 1
             fi
             if [[ "$REVIEW_ONLY" == true ]]; then
+              if [[ "$verify_review_probe" == true ]]; then
+                candidate_probe=$(python -m scripts.agentic_repair_probe "$ISSUE_NUMBER")
+                if [[ "$candidate_probe" != passes ]]; then
+                  echo "::error::Issue-specific probe did not pass on the exact review candidate"
+                  exit 1
+                fi
+                printf 'Issue-specific probe: base %s reproduces; review candidate %s passes.\n' \
+                  "$integrated_base" "$(git rev-parse HEAD)" >> "$GITHUB_STEP_SUMMARY"
+              fi
               review_branch="genesis/review-issue-${ISSUE_NUMBER}"
               review_sha=$(git rev-parse HEAD)
               # Keep the branch immutable across runs: never update an existing proposal.
