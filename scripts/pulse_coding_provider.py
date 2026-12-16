@@ -313,7 +313,7 @@ class AdaptiveCodingModel:
             new = edit.get("new")
             if isinstance(new, str) and new.strip().lower() in PLACEHOLDER_REPLACEMENTS:
                 return True
-            if isinstance(old, str) and isinstance(new, str) and old == new:
+            if isinstance(old, str) and isinstance(new, str):
                 return True
             path = edit.get("path")
             start_line = edit.get("start_line")
