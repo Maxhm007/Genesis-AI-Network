@@ -41,26 +41,29 @@ def test_failed_nexus_dispatch_can_be_retried_then_deduplicated(monkeypatch):
     assert len(dispatched) == 2
 
 
-def test_autonomous_claim_follows_successful_dispatch_and_routes_by_title(monkeypatch):
+def test_ambiguous_autonomous_dispatch_holds_next_wake_without_claiming(monkeypatch):
     comments, dispatched = [], []
+    journal = team.autonomous_log_issue()
     monkeypatch.setattr(team, "select_autonomous_issue", lambda: issue())
     monkeypatch.setattr(team, "current_problem_context", lambda selected: selected["body"])
     monkeypatch.setattr(team, "reconcile_legacy_team_tasks", lambda: [])
     monkeypatch.setattr(team, "comment", lambda n, body: comments.append((n, body)))
+    monkeypatch.setattr(team, "request", lambda method, path: [
+        {"id": i, "body": body, "user": {"login": "github-actions[bot]", "type": "Bot"}}
+        for i, (n, body) in enumerate(comments, 1) if n == journal
+    ])
 
     def dispatch(workflow, inputs):
         assert not any("genesis-team-autonomous-claim:" in body for _, body in comments)
         dispatched.append(workflow)
-        if len(dispatched) == 1:
-            raise RuntimeError("dispatch failed")
+        raise TimeoutError("accepted by GitHub but response was lost")
 
     monkeypatch.setattr(team, "dispatch", dispatch)
-    with pytest.raises(RuntimeError):
+    with pytest.raises(TimeoutError):
         team.autonomous_development("run-1")
-    assert not any("genesis-team-autonomous-claim:" in body for _, body in comments)
     team.autonomous_development("run-2")
-    assert dispatched == [team.CONFIG["workflows"]["forge"]] * 2
-    assert any(n == 867 and "genesis-team-autonomous-claim:" in body for n, body in comments)
+    assert dispatched == [team.CONFIG["workflows"]["forge"]]
+    assert not any("genesis-team-autonomous-claim:" in body for _, body in comments)
 
 
 @pytest.mark.parametrize("held", ["genesis-waiting-capability", "genesis-verified",
