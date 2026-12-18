@@ -1,5 +1,8 @@
 from hashlib import sha256
 import json
+from pathlib import Path
+import subprocess
+import sys
 
 import pytest
 
@@ -88,6 +91,16 @@ def test_1303_probe_accepts_unmeasured_only_with_measured_controls(monkeypatch):
 
 def test_511_replays_large_deterministic_insertion_without_raising_model_limit():
     assert evidence.probe(511) == "passes"
+
+
+def test_511_probe_runs_from_script_entrypoint_without_pythonpath(monkeypatch):
+    monkeypatch.delenv("PYTHONPATH", raising=False)
+    root = Path(__file__).resolve().parents[1]
+    result = subprocess.run(
+        [sys.executable, "scripts/agentic_repair_probe.py", "511"],
+        cwd=root, capture_output=True, text=True, timeout=30,
+    )
+    assert (result.returncode, result.stdout.strip()) == (0, "passes"), result.stderr
 
 
 def test_511_uses_existing_skip_gate_only_for_verified_original_issue(monkeypatch):

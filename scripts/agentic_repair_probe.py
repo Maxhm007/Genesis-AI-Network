@@ -36,7 +36,12 @@ def _provider_requires_evidence(path: Path) -> bool:
 def _large_capability_replay_is_bounded(root: Path) -> bool:
     """Verify #511's original byte-budget defect using only local fixtures."""
     from genesis.coding import CodingModule
-    from scripts.github_issue_autorepair import propose_issue_repair
+    # The recovery workflow runs the controller as a file, not as a module.
+    # In that mode Python exposes sibling scripts but not the scripts package.
+    if __package__:
+        from .github_issue_autorepair import propose_issue_repair
+    else:
+        from github_issue_autorepair import propose_issue_repair
 
     target = "genesis/learned_capabilities.py"
     marker = "# GENESIS_LEARNED_CAPABILITY_INSERTION_POINT"
