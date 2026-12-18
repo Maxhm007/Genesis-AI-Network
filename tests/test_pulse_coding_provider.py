@@ -226,6 +226,13 @@ def test_noop_detection_supports_legacy_identical_old_new():
     assert module.AdaptiveCodingModel._is_noop_edit(_coding_prompt(), raw) is True
 
 
+def test_noop_detection_preserves_legacy_distinct_old_new():
+    module = _load_provider_module()
+    raw = json.dumps({"edits": [{"path": "genesis/coding.py", "old": "return None", "new": "return 42"}]})
+
+    assert module.AdaptiveCodingModel._is_noop_edit(_coding_prompt(), raw) is False
+
+
 def test_noop_detection_accounts_for_python_indent_normalization():
     module = _load_provider_module()
     raw = json.dumps(
