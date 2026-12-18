@@ -8,11 +8,13 @@ import re
 try:
     from scripts import agentic_lab_capability_first_dispatch as policy
     from scripts import agentic_lab_recovery_dispatch as agentic
+    from scripts import agentic_repair_probe
 except ModuleNotFoundError:
     # Direct execution via "python scripts/agentic_parallel_dispatch.py" places
     # scripts/ itself on sys.path; package-style imports are then unavailable.
     import agentic_lab_capability_first_dispatch as policy
     import agentic_lab_recovery_dispatch as agentic
+    import agentic_repair_probe
 from genesis.autonomy_kernel import decide_issue
 from genesis.issue_governor import issue_value_score
 
@@ -455,7 +457,16 @@ def _lane_routable_issues(
             continue
         if agentic.labels(issue) & active_labels:
             continue
-        target = agentic.explicit_target(str(issue.get("body") or ""))
+        body = str(issue.get("body") or "")
+        target = agentic.explicit_target(body)
+        if agentic_repair_probe.should_skip_retry(repository, number, target, body):
+            print(json.dumps({
+                "issue_number": number,
+                "reason": "repository_probe_passes_on_base",
+                "status": "skip_retry_for_review",
+                "target": target,
+            }, sort_keys=True))
+            continue
         # Filter before limiting each lane to its free slots. Otherwise the
         # first unrouteable issue hides later candidates in a one-slot lane.
         creation_blocker = agentic.architecture_creation_blocker(issue, target)
