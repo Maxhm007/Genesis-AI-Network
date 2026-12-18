@@ -84,3 +84,20 @@ def test_1303_probe_accepts_unmeasured_only_with_measured_controls(monkeypatch):
 
     monkeypatch.setattr(capabilities, "CapabilityEvaluator", Fixture)
     assert evidence.probe(1303) == "passes"
+
+
+def test_511_replays_large_deterministic_insertion_without_raising_model_limit():
+    assert evidence.probe(511) == "passes"
+
+
+def test_511_uses_existing_skip_gate_only_for_verified_original_issue(monkeypatch):
+    repo = "Maxhm007/Genesis-AI-Network"
+    target = "genesis/learned_capabilities.py"
+    body = "Reviewed #511 fixture"
+    monkeypatch.setattr(evidence, "ISSUE_511_BODY", sha256(body.encode()).hexdigest(), raising=False)
+    monkeypatch.setattr(evidence, "probe", lambda number: "passes" if number == 511 else "unmapped")
+    assert evidence.should_skip_retry(repo, 511, target, body)
+    assert not evidence.should_skip_retry(repo, 511, target, body + " updated")
+    assert not evidence.should_skip_retry(repo, 511, "genesis/coding.py", body)
+    monkeypatch.setattr(evidence, "probe", lambda _number: "inconclusive")
+    assert not evidence.should_skip_retry(repo, 511, target, body)
