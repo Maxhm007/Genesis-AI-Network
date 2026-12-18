@@ -9,6 +9,7 @@ import urllib.request
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+from genesis.comment_trust import is_automation_comment
 from genesis.providers import ProviderRegistry
 from genesis.lab_recovery_wake import wake_lab_recovery
 
@@ -228,11 +229,53 @@ def select_autonomous_issue() -> dict | None:
     return candidates[0][2]
 
 
+# This receipt is not a claim or proof of repair. It records whether it is
+# safe to send another assignment from the existing serialized workflow.
+_DISPATCH_RECEIPT = re.compile(
+    r"<!-- genesis-team-dispatch-receipt:v1:(pending|confirmed):([0-9]+):([A-Za-z0-9_-]+) -->"
+)
+
+
+def _pending_autonomous_dispatch(log_issue: int) -> bool:
+    pending: dict[tuple[str, str], int] = {}
+    confirmed: dict[tuple[str, str], int] = {}
+    seen_ids: set[int] = set()
+    # The generic comment reader stops at page three. A receipt may be much
+    # newer. Read a complete, bounded journal or refuse to dispatch.
+    for page in range(1, 27):
+        batch = request("GET", f"/issues/{log_issue}/comments?per_page=100&page={page}")
+        if not isinstance(batch, list) or len(batch) > 100:
+            raise RuntimeError("Could not verify the autonomous assignment journal")
+        for row in batch:
+            comment_id = row.get("id") if isinstance(row, dict) else None
+            if type(comment_id) is not int or comment_id <= 0 or comment_id in seen_ids:
+                raise RuntimeError("Autonomous assignment journal pagination is incomplete")
+            seen_ids.add(comment_id)
+            if not is_automation_comment(row):
+                continue
+            first_line = str(row.get("body") or "").partition("\n")[0]
+            receipt = _DISPATCH_RECEIPT.fullmatch(first_line)
+            if receipt is None:
+                continue
+            state, number, run = receipt.groups()
+            key = (number, run)
+            records = pending if state == "pending" else confirmed
+            records[key] = max(records.get(key, 0), comment_id)
+        if len(batch) < 100:
+            return any(confirmed.get(key, 0) <= comment_id for key, comment_id in pending.items())
+    raise RuntimeError("Autonomous assignment journal exceeded the read bound")
+
+
 def autonomous_development(run_id: str) -> None:
     if not CONFIG.get("rules", {}).get("team_can_work_independently_for_genesis_development", False):
         return
     nexus_issue = int(CONFIG["workspaces"]["nexus"])
+    if not re.fullmatch(r"[A-Za-z0-9_-]+", run_id):
+        raise ValueError("Invalid autonomous development run ID")
     log_issue = autonomous_log_issue()
+    if _pending_autonomous_dispatch(log_issue):
+        print(f"Autonomous dispatch held: unresolved dispatch receipt in #{log_issue}")
+        return
     retired = reconcile_legacy_team_tasks()
     if retired:
         comment(
@@ -299,6 +342,14 @@ def autonomous_development(run_id: str) -> None:
         f"- **Objective:** {objective}\n"
         "- **Status:** queued",
     )
+    receipt_key = f"{number}:{run_id}"
+    # Keep a durable intent before the request. A timeout or crash leaves it
+    # pending; a later wake cannot infer rejection from missing local state.
+    comment(
+        log_issue,
+        f"<!-- genesis-team-dispatch-receipt:v1:pending:{receipt_key} -->\n"
+        f"Assignment for #{number} is pending GitHub dispatch confirmation.",
+    )
     dispatch(
         workflow,
         {
@@ -316,6 +367,11 @@ def autonomous_development(run_id: str) -> None:
         f"- **Assignment log:** #{log_issue}\n"
         "- **Status:** workflow dispatched\n"
         "- **Rule:** existing Agentic Lab, validation, and issue-closure authorities remain authoritative.",
+    )
+    comment(
+        log_issue,
+        f"<!-- genesis-team-dispatch-receipt:v1:confirmed:{receipt_key} -->\n"
+        f"GitHub accepted the assignment for #{number}; the source claim was recorded.",
     )
 
 

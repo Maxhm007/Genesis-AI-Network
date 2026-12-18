@@ -38,6 +38,7 @@ def test_autonomous_development_defers_saturated_unrelated_source_but_keeps_clai
         "autonomous_assignment_log_issue": 1284,
         "workflows": {"forge": "forge.yml"},
     })
+    monkeypatch.setattr(module, "request", lambda method, path: [])
     monkeypatch.setattr(module, "open_development_issues", lambda: [saturated, eligible])
     monkeypatch.setattr(module, "reconcile_legacy_team_tasks", lambda: [])
     monkeypatch.setattr(module, "autonomous_claim_exists", lambda number: lookups.append(number) or False)
@@ -54,11 +55,14 @@ def test_autonomous_development_defers_saturated_unrelated_source_but_keeps_clai
 
     assert lookups == [42]
     assert [(kind, dest) for kind, dest, _ in events] == [
-        ("comment", 42), ("comment", 1284), ("comment", 2), ("dispatch", "forge.yml"), ("comment", 42),
+        ("comment", 42), ("comment", 1284), ("comment", 2), ("comment", 1284),
+        ("dispatch", "forge.yml"), ("comment", 42), ("comment", 1284),
     ]
-    assert events[3][2]["nexus_issue"] == "1"
+    assert events[4][2]["nexus_issue"] == "1"
+    assert "pending:42:test-run" in events[3][2]
+    assert "confirmed:42:test-run" in events[-1][2]
     assert module.CURRENT_PROBLEM_MARKER in events[0][2]
-    assert "genesis-team-autonomous-claim:42" in events[-1][2]
+    assert "genesis-team-autonomous-claim:42" in events[-2][2]
     assert "#1000" in capsys.readouterr().out
 
 
