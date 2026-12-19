@@ -15,6 +15,7 @@ remain authoritative.
 """
 
 import subprocess
+import sys
 from dataclasses import asdict
 
 from .autonomy_pipeline import PipelineRecord, ReviewWorker
@@ -193,7 +194,7 @@ def _run_review_on_current_main(worker: ReviewWorker, record: PipelineRecord) ->
         return _fail(worker, record, feedback)
 
     tests = subprocess.run(
-        ["python", "-m", "pytest", "-q"],
+        [sys.executable, "-m", "pytest", "-q"],
         cwd=worker.root,
         text=True,
         capture_output=True,

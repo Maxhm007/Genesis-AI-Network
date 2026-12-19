@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import sqlite3
 import subprocess
+import sys
 from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -535,7 +536,7 @@ class ReviewWorker:
             return self._send_back(record, "review_candidate_checkout_failed:" + checkout.stderr[-1200:])
 
         tests = subprocess.run(
-            ["python", "-m", "pytest", "-q"],
+            [sys.executable, "-m", "pytest", "-q"],
             cwd=self.root,
             text=True,
             capture_output=True,
