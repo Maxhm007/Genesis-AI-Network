@@ -58,6 +58,15 @@ public class MainActivity extends Activity {
         subtitle.setPadding(0, 0, 0, 24);
         root.addView(subtitle);
 
+        Button startProof = new Button(this);
+        startProof.setText("Start Offline Repair Proof");
+        root.addView(startProof);
+        TextView proofStatus = new TextView(this);
+        proofStatus.setText("One sample bug. Start your local model in Termux first. No GitHub access needed.");
+        proofStatus.setPadding(0, 8, 0, 24);
+        root.addView(proofStatus);
+        startProof.setOnClickListener(v -> startOfflineProof(startProof, proofStatus));
+
         baseUrl = field("Genesis API URL (HTTPS)", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
         baseUrl.setText(getPreferences(MODE_PRIVATE).getString("base_url", ""));
         root.addView(baseUrl);
@@ -243,6 +252,36 @@ public class MainActivity extends Activity {
         });
     }
 
+    private void startOfflineProof(Button start, TextView resultView) {
+        start.setEnabled(false);
+        resultView.setText("Testing a repair with the local model…");
+        executor.submit(() -> {
+            String message;
+            try {
+                JSONObject result = OfflineRepairProof.run();
+                writePrivateJson("genesis_offline_repair_proof.json", result);
+                int before = result.getInt("before_failed");
+                int after = result.getInt("after_failed");
+                int total = result.getInt("cases");
+                message = "Before: " + before + " failed of " + total
+                        + "\nAfter: " + after + " failed of " + total
+                        + (after == 0 ? "\nLocal proof passed. " + result.optString("candidate") : "\nNo patch accepted.");
+            } catch (Exception e) {
+                message = "Offline proof didn’t complete. Check that llama-server is running in Termux "
+                        + "at 127.0.0.1:8080 and has loaded the model.";
+                if (e instanceof IllegalArgumentException) {
+                    message = "Local model output was rejected. No patch accepted.";
+                }
+            }
+            String display = message;
+            runOnUiThread(() -> {
+                if (isDestroyed()) return;
+                resultView.setText(display);
+                start.setEnabled(true);
+            });
+        });
+    }
+
     private void runLocalEmergencyPulse() {
         if (!getPreferences(MODE_PRIVATE).getBoolean("backup_body_armed", false)) {
             Toast.makeText(this, "Arm the backup body first", Toast.LENGTH_SHORT).show();
@@ -344,6 +383,7 @@ public class MainActivity extends Activity {
 
     private String request(String method, String endpoint, String payload, boolean authenticated) throws Exception {
         HttpURLConnection connection = (HttpURLConnection) new URL(endpoint).openConnection();
+        connection.setInstanceFollowRedirects(false);
         connection.setRequestMethod(method);
         connection.setConnectTimeout(10000);
         connection.setReadTimeout(30000);
