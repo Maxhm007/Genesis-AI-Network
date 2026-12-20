@@ -6,14 +6,14 @@ Genesis AI Network is an open-source scientific AI project. Its permanent missio
 
 The [vision](VISION.md) is a network that can keep learning, repairing itself, and operating without depending on a single model, machine, operator, or infrastructure provider. Genesis uses GitHub today to coordinate and execute its hosted engineering work. Infrastructure independence is a goal, not a current property.
 
-## Operating snapshot · 4 Dec 2026
+## Operating snapshot · 21 Dec 2026
 
 | Area | Verified status |
 | --- | --- |
 | Bounded self-repair | [Issue #730](https://github.com/Maxhm007/Genesis-AI-Network/issues/730) demonstrated independently validated promotion and automatic closure. This is one historical milestone, not proof of steady throughput. |
-| Independence from prompts | [Issue #1130](https://github.com/Maxhm007/Genesis-AI-Network/issues/1130) remains open. [PR #1246](https://github.com/Maxhm007/Genesis-AI-Network/pull/1246) separates a waiting solver from an inconclusive GitHub lookup; it passed CI and is awaiting review, not deployed. |
+| Independence from prompts | [PR #1246](https://github.com/Maxhm007/Genesis-AI-Network/pull/1246) merged and [issue #1130](https://github.com/Maxhm007/Genesis-AI-Network/issues/1130) closed. [Issue #1303](https://github.com/Maxhm007/Genesis-AI-Network/issues/1303), the ordinary repair proof case, remains open and unclaimed. |
 | Eve coordination | The [Genesis](https://github.com/Maxhm007/Genesis-AI-Network/issues/1212) and [Eve](https://github.com/Maxhm007/Eve/issues/39) ledgers verify pilot handoffs. They do not prove production code repair. [Reciprocal code repair #1174](https://github.com/Maxhm007/Genesis-AI-Network/issues/1174) remains open. |
-| Verified next milestone | Two consecutive ordinary issues make unattended progress, with linked claims, before-and-after tests, independent validation of the exact candidate, and an automatic next claim. A review-ready PR can count; a green workflow with no outcome cannot. |
+| Verified next milestone | Two consecutive ordinary issues make unattended progress, with linked claims, before-and-after tests, independent validation of the exact candidate, and an automatic next claim. Genesis landed [a validation-policy change for #1110](https://github.com/Maxhm007/Genesis-AI-Network/commit/98c9c93b243f5fcc8f57b6e4336e281177a79c67), which is not an ordinary repair. Neither a green no-op nor a Nexus-authored fix counts. |
 
 ## Core principle
 
@@ -44,7 +44,7 @@ Genesis currently combines:
 Models are replaceable, but discovery, smoke qualification, production routing, and successful issue repair are separate milestones.
 
 - **Additional Qwen3 4B:** Both runners in [qualification #3](https://github.com/Maxhm007/Genesis-AI-Network/actions/runs/34715182834) passed bounded inference and coding checks. This does not establish production routing or real-issue repair. The optional advisory mode is isolated and cannot change issues, code, or worker routing.
-- **DeepSeek:** The [last Genesis solver run](https://github.com/Maxhm007/Genesis-AI-Network/actions/runs/46060693741) timed out without a verified repair despite a green workflow conclusion. An isolated CPU smoke test is not proof that the end-to-end repair job meets its time budget.
+- **DeepSeek:** An [earlier Genesis solver run](https://github.com/Maxhm007/Genesis-AI-Network/actions/runs/46060693741) timed out without a verified repair despite a green workflow conclusion. An isolated CPU smoke test is not proof that the end-to-end repair job meets its time budget.
 - Keep historical qualification attempts and release details in the [changelog](CHANGELOG.md).
 
 ## Autonomous development
@@ -140,7 +140,7 @@ The local runtime task queue is persisted in SQLite. For GitHub-managed repairs,
 
 ## Current direction
 
-1. Prove repeatable, unattended issue progress under #1130 before adding a new provider or scheduler. Track verified fixes, time since the last verified fix, actionable issues without a worker, and duplicate claims separately from workflow uptime.
+1. Prove repeatable, unattended issue progress starting with #1303 before adding a new provider or scheduler. Track verified fixes, time since the last verified fix, actionable issues without a worker, and duplicate claims separately from workflow uptime.
 2. Prove recovery separately: resume from trusted state on another host, and confirm provider failover without duplicate claims or weakened review. Distinguish a host test from independence from GitHub.
 3. Keep signed releases, evidence-backed benchmarking, validated memory, and distributed peer execution on the [roadmap](ROADMAP.md). None substitutes for evidence that the current engineering loop advances on its own.
 
