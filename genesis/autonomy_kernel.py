@@ -169,7 +169,10 @@ def summarize_issues(
     autonomous_open = 0
     for issue in issues:
         if not isinstance(issue, dict):
-            continue
+            if issue['status'] == 'VERIFIED':
+                return {'action': 'close_verified'}
+            if issue['status'] == 'VALIDATING':
+                return {'action': 'await_independent_validation'}
         labels = _labels(issue)
         if AUTONOMY_LABEL in labels and str(issue.get("state") or "open").lower() != "closed":
             autonomous_open += 1
