@@ -9,7 +9,7 @@
     "forge": 1002,
     "sentinel": 1003,
     "scout": 1004,
-    "recovery": 1005
+    "recovery": 1392
   },
   "workflows": {
     "atlas": "genesis-teammate-atlas.yml",
