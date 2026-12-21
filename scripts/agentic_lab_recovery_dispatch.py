@@ -1161,6 +1161,33 @@ def inactive_dispatch_workflows(repository: str, token: str) -> list[str]:
     return inactive
 
 
+def architecture_creation_blocker(issue: dict, target: str) -> dict | None:
+    """An incomplete creation route may not consume an existing-file repair slot."""
+    body = str(issue.get("body") or "")
+    if (
+        issue_task_type(body) != "architecture_expansion"
+        or not target.startswith("genesis/architecture_extensions/")
+        or not target.endswith(".py")
+        or ".." in Path(target).parts
+        or (ROOT / target).is_file()
+    ):
+        return None
+    new_target = re.search(r"^- \*\*Architecture new target:\*\* `([^`]+)`", body, re.M)
+    if (
+        "genesis-architecture-route" in labels(issue)
+        and "<!-- genesis-architecture-plan:" in body
+        and new_target is not None
+        and new_target.group(1) == target
+    ):
+        return None
+    return {
+        "status": "skipped",
+        "reason": "architecture_creation_route_missing",
+        "issue_number": int(issue.get("number") or 0),
+        "target": target,
+    }
+
+
 def reserve_and_dispatch(repository: str, token: str) -> dict:
     inactive = inactive_dispatch_workflows(repository, token)
     # DeepSeek is an optional escalation lane, not a prerequisite for standard
@@ -1229,8 +1256,13 @@ def reserve_and_dispatch(repository: str, token: str) -> dict:
         if issue_labels & ACTIVE_LABELS:
             continue
 
-        target = explicit_target(str(issue.get("body") or ""))
+        body = str(issue.get("body") or "")
+        target = explicit_target(body)
         lane = safe_lane(target)
+        creation_blocker = architecture_creation_blocker(issue, target)
+        if creation_blocker is not None:
+            print(json.dumps(creation_blocker, sort_keys=True))
+            continue
         if not lane:
             # An unsafe/missing target is a routing condition, not a reason to
             # silently skip the authoritative Issue. Mark it for retargeting so

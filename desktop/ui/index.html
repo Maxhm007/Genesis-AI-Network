@@ -107,9 +107,49 @@ for(const button of document.querySelectorAll('nav button')) button.onclick=()=>
 async function health(){try{const r=await fetch(API+'/health');if(!r.ok)throw 0;document.getElementById('coreDot').classList.add('online');document.getElementById('coreStatus').textContent='Genesis Core active';document.getElementById('summary').textContent='Local Genesis runtime is active on 127.0.0.1. Your runtime state is stored under your Windows local application data directory.';document.getElementById('reply').textContent='Ready.';}catch(e){setTimeout(health,1200)}}
 health();
 document.getElementById('send').onclick=async()=>{const box=document.getElementById('reply');box.textContent='Thinking…';try{const r=await fetch(API+'/v1/message',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({sender:'desktop-user',message:document.getElementById('message').value})});const data=await r.json();box.textContent=data.response||data.reply||JSON.stringify(data,null,2);}catch(e){box.textContent='Genesis Core is unavailable.'}};
-async function checkUpdates(){const el=document.getElementById('updateText');el.textContent='Checking…';try{const r=await fetch('https://api.github.com/repos/'+repo+'/releases?per_page=10');const releases=await r.json();const rel=releases.find(x=>x.assets&&x.assets.some(a=>/Genesis.*Setup.*\.exe$/i.test(a.name)));if(rel){const asset=rel.assets.find(a=>/Genesis.*Setup.*\.exe$/i.test(a.name));el.textContent='Latest Windows build: '+rel.tag_name+' — '+asset.name;window.latestRelease=rel;}else el.textContent='No Windows installer release found yet.';}catch(e){el.textContent='Could not check GitHub Releases.'}}
+const releasesPage='https://github.com/'+repo+'/releases';
+let latestWindowsRelease=null;
+async function checkUpdates(){
+  const text=document.getElementById('updateText');
+  const button=document.getElementById('checkUpdate');
+  if(button.disabled) return;
+  button.disabled=true;
+  latestWindowsRelease=null;
+  text.textContent='Checking…';
+  try{
+    const pageSize=30;
+    for(let page=1;page<=4;page++){
+      const r=await fetch('https://api.github.com/repos/'+repo+'/releases?per_page='+pageSize+'&page='+page);
+      if(!r.ok) throw new Error('GitHub release lookup failed');
+      const releases=await r.json();
+      if(!Array.isArray(releases)||releases.length>pageSize) throw new Error('Invalid release list');
+      for(const release of releases){
+        const tag=release?.tag_name;
+        if(release?.draft||typeof tag!=='string'||!/^v[0-9]+\.[0-9]+\.[0-9]+(?:-desktop(?:-(?:alpha|beta|rc)\.[0-9]+)?)?$/.test(tag)) continue;
+        const filename='Genesis-AI-Setup-'+tag+'.exe';
+        if(!Array.isArray(release.assets)||!release.assets.some(asset=>asset?.name===filename)) continue;
+        latestWindowsRelease=releasesPage+'/tag/'+encodeURIComponent(tag);
+        text.textContent='Latest Windows build: '+tag+' — '+filename;
+        return;
+      }
+      if(releases.length<pageSize){
+        text.textContent='No Windows installer release found.';
+        return;
+      }
+    }
+    text.textContent='No Windows installer found within the search limit. Check Releases for older builds.';
+  }catch(e){
+    text.textContent='Could not check GitHub Releases.';
+  }finally{
+    button.disabled=false;
+  }
+}
 document.getElementById('checkUpdate').onclick=checkUpdates;
-document.getElementById('openRelease').onclick=()=>{const url=(window.latestRelease&&window.latestRelease.html_url)||'https://github.com/'+repo+'/releases';if(window.__TAURI__?.opener?.openUrl)window.__TAURI__.opener.openUrl(url);else window.open(url,'_blank');};
+document.getElementById('openRelease').onclick=()=>{
+  const url=latestWindowsRelease||releasesPage;
+  if(window.__TAURI__?.opener?.openUrl)window.__TAURI__.opener.openUrl(url);
+  else window.open(url,'_blank','noopener,noreferrer');
+};
 checkUpdates();
 </script>
 </body>

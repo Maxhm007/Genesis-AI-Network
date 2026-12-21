@@ -94,7 +94,10 @@ class ProviderTrustRegistry:
         if new_state not in _ALLOWED_TRANSITIONS[candidate.state]:
             raise ValueError(f"invalid provider transition: {candidate.state} -> {new_state}")
         if new_state in {"TESTED", "VALIDATED", "TRUSTED", "ACTIVE"} and not evidence:
-            raise ValueError("evidence is required for trust advancement")
+            if new_state in {"TESTED", "VALIDATED", "TRUSTED", "ACTIVE"} and not evidence:
+                raise ValueError("evidence is required for trust advancement")
+            if evidence and not isinstance(evidence, dict):
+                raise ValueError("evidence must be a dictionary")
         candidate.state = new_state
         if evidence:
             candidate.evidence.append(dict(evidence))

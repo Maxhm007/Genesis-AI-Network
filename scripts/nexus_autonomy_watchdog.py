@@ -5,6 +5,7 @@ import json
 import os
 import subprocess
 from datetime import datetime, timezone
+from pathlib import Path
 
 from genesis.autonomy_kernel import summarize_issues
 from genesis.issue_opening_manager import annotate_body, submit_agentic_candidate
@@ -12,7 +13,7 @@ from genesis.lab_recovery_wake import LAB_RECOVERY_WORKFLOW, wake_lab_recovery_v
 
 TITLE = "[Nexus Autonomy] Genesis autonomous loop degraded"
 MARKER = "<!-- nexus-autonomy-watchdog -->"
-NEXUS_ISSUE = 1000
+NEXUS_ISSUE = int(json.loads((Path(__file__).resolve().parents[1] / "config" / "genesis_teammates.json").read_text(encoding="utf-8"))["workspaces"]["nexus"])
 TEAM_WORKFLOW = "Genesis Teammate - Autonomous Development"
 AGENTIC_WORKFLOW = "Genesis Agentic Lab Recovery"
 WORKFLOW_FILES = {
@@ -314,7 +315,6 @@ Nexus detected that Genesis is not maintaining its autonomous operating loop.
 {json.dumps(assessment["evidence"], indent=2, sort_keys=True)}
 ```
 
-### Objective
 ### Objective
 Restore Genesis autonomous operation end-to-end without requiring a human "check now" prompt.
 ### Acceptance

@@ -9,6 +9,7 @@ import urllib.request
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+from genesis.comment_trust import is_automation_comment
 from genesis.providers import ProviderRegistry
 from genesis.lab_recovery_wake import wake_lab_recovery
 
@@ -84,9 +85,22 @@ def current_problem_context(issue: dict) -> str:
     )
 
 
+def autonomous_log_issue() -> int:
+    """Operational journal only; owner command routing still uses the Nexus workspace."""
+    return int(CONFIG.get("autonomous_assignment_log_issue", CONFIG["workspaces"]["nexus"]))
+
+
+def team_workspace_issues() -> set[int]:
+    protected = {int(v) for v in CONFIG.get("workspaces", {}).values()}
+    protected.update(int(v) for v in CONFIG.get("retired_workspaces", []))
+    if "autonomous_assignment_log_issue" in CONFIG:
+        protected.add(autonomous_log_issue())
+    return protected
+
+
 def reconcile_legacy_team_tasks() -> list[int]:
     """Retire old Nexus execution issues that duplicate an authoritative source issue."""
-    protected = set(int(v) for v in CONFIG.get("workspaces", {}).values())
+    protected = team_workspace_issues()
     retired: list[int] = []
     for issue in paged_get("/issues?state=open"):
         number = int(issue.get("number") or 0)
@@ -124,7 +138,7 @@ def reconcile_legacy_team_tasks() -> list[int]:
 
 
 def open_development_issues() -> list[dict]:
-    protected = set(int(v) for v in CONFIG.get("workspaces", {}).values())
+    protected = team_workspace_issues()
     rows = paged_get("/issues?state=open")
     out: list[dict] = []
     for issue in rows:
@@ -167,11 +181,23 @@ def autonomous_claim_exists(issue_number: int) -> bool:
     return False
 
 
+# GitHub stops accepting new comments at this capacity. The source issue
+# needs room for both the problem record and the later dispatch/claim record.
+GITHUB_ISSUE_COMMENT_LIMIT = 2500
+SOURCE_COMMENTS_PER_ATTEMPT = 2
+
+
 def select_autonomous_issue() -> dict | None:
     candidates = []
     for issue in open_development_issues():
         number = int(issue.get("number") or 0)
-        if number <= 0 or autonomous_claim_exists(number):
+        if number <= 0:
+            continue
+        comment_count = issue.get("comments")
+        if isinstance(comment_count, int) and comment_count > GITHUB_ISSUE_COMMENT_LIMIT - SOURCE_COMMENTS_PER_ATTEMPT:
+            print(f"Deferring Genesis issue #{number}: insufficient room for both required source comments.")
+            continue
+        if autonomous_claim_exists(number):
             continue
         labels = {
             str(item.get("name") or "") if isinstance(item, dict) else str(item)
@@ -204,14 +230,57 @@ def select_autonomous_issue() -> dict | None:
     return candidates[0][2]
 
 
+# This receipt is not a claim or proof of repair. It records whether it is
+# safe to send another assignment from the existing serialized workflow.
+_DISPATCH_RECEIPT = re.compile(
+    r"<!-- genesis-team-dispatch-receipt:v1:(pending|confirmed):([0-9]+):([A-Za-z0-9_-]+) -->"
+)
+
+
+def _pending_autonomous_dispatch(log_issue: int) -> bool:
+    pending: dict[tuple[str, str], int] = {}
+    confirmed: dict[tuple[str, str], int] = {}
+    seen_ids: set[int] = set()
+    # The generic comment reader stops at page three. A receipt may be much
+    # newer. Read a complete, bounded journal or refuse to dispatch.
+    for page in range(1, 27):
+        batch = request("GET", f"/issues/{log_issue}/comments?per_page=100&page={page}")
+        if not isinstance(batch, list) or len(batch) > 100:
+            raise RuntimeError("Could not verify the autonomous assignment journal")
+        for row in batch:
+            comment_id = row.get("id") if isinstance(row, dict) else None
+            if type(comment_id) is not int or comment_id <= 0 or comment_id in seen_ids:
+                raise RuntimeError("Autonomous assignment journal pagination is incomplete")
+            seen_ids.add(comment_id)
+            if not is_automation_comment(row):
+                continue
+            first_line = str(row.get("body") or "").partition("\n")[0]
+            receipt = _DISPATCH_RECEIPT.fullmatch(first_line)
+            if receipt is None:
+                continue
+            state, number, run = receipt.groups()
+            key = (number, run)
+            records = pending if state == "pending" else confirmed
+            records[key] = max(records.get(key, 0), comment_id)
+        if len(batch) < 100:
+            return any(confirmed.get(key, 0) <= comment_id for key, comment_id in pending.items())
+    raise RuntimeError("Autonomous assignment journal exceeded the read bound")
+
+
 def autonomous_development(run_id: str) -> None:
     if not CONFIG.get("rules", {}).get("team_can_work_independently_for_genesis_development", False):
         return
     nexus_issue = int(CONFIG["workspaces"]["nexus"])
+    if not re.fullmatch(r"[A-Za-z0-9_-]+", run_id):
+        raise ValueError("Invalid autonomous development run ID")
+    log_issue = autonomous_log_issue()
+    if _pending_autonomous_dispatch(log_issue):
+        print(f"Autonomous dispatch held: unresolved dispatch receipt in #{log_issue}")
+        return
     retired = reconcile_legacy_team_tasks()
     if retired:
         comment(
-            nexus_issue,
+            log_issue,
             f"<!-- genesis-team-backlog-reconcile:{run_id} -->\n"
             "### Autonomous backlog reconciliation\n"
             f"Retired duplicate legacy execution issues: {', '.join('#' + str(n) for n in retired)}. "
@@ -220,7 +289,7 @@ def autonomous_development(run_id: str) -> None:
     issue = select_autonomous_issue()
     if issue is None:
         comment(
-            nexus_issue,
+            log_issue,
             f"<!-- genesis-team-autonomous-idle:{run_id} -->\n"
             "### Autonomous team pulse\nNo unclaimed actionable Genesis development issue was found.",
         )
@@ -259,7 +328,7 @@ def autonomous_development(run_id: str) -> None:
     )
 
     comment(
-        nexus_issue,
+        log_issue,
         f"<!-- genesis-team-autonomous-route:{run_id}:{number} -->\n"
         "### Autonomous Genesis development\n"
         f"- **Source issue:** #{number} — {title}\n"
@@ -273,6 +342,14 @@ def autonomous_development(run_id: str) -> None:
         f"- **Source issue:** #{number}\n"
         f"- **Objective:** {objective}\n"
         "- **Status:** queued",
+    )
+    receipt_key = f"{number}:{run_id}"
+    # Keep a durable intent before the request. A timeout or crash leaves it
+    # pending; a later wake cannot infer rejection from missing local state.
+    comment(
+        log_issue,
+        f"<!-- genesis-team-dispatch-receipt:v1:pending:{receipt_key} -->\n"
+        f"Assignment for #{number} is pending GitHub dispatch confirmation.",
     )
     dispatch(
         workflow,
@@ -288,8 +365,14 @@ def autonomous_development(run_id: str) -> None:
         f"### Nexus autonomous team claim\n"
         f"- **Assigned teammate:** {agent.title()} (workspace #{workspace})\n"
         f"- **Nexus:** #{nexus_issue}\n"
+        f"- **Assignment log:** #{log_issue}\n"
         "- **Status:** workflow dispatched\n"
         "- **Rule:** existing Agentic Lab, validation, and issue-closure authorities remain authoritative.",
+    )
+    comment(
+        log_issue,
+        f"<!-- genesis-team-dispatch-receipt:v1:confirmed:{receipt_key} -->\n"
+        f"GitHub accepted the assignment for #{number}; the source claim was recorded.",
     )
 
 
@@ -561,7 +644,7 @@ def create_execution_issue(agent: str, objective: str, source_comment_id: str) -
     if source:
         number = int(source.group(1))
         issue = request("GET", f"/issues/{number}")
-        if issue.get("pull_request") or number in CONFIG["workspaces"].values():
+        if issue.get("pull_request") or number in team_workspace_issues():
             raise RuntimeError("Autonomous execution requires a task issue")
         if str(issue.get("state") or "").lower() != "open":
             raise RuntimeError("Autonomous source issue is no longer open")
@@ -731,7 +814,8 @@ def agent_run(agent: str, objective: str, source_comment_id: str, nexus_issue: i
         f"Full specialist journal: #{workspace}"
         + (f"\n\nTeam evolution issue: #{team_change_issue}" if team_change_issue else "")
     )
-    comment(nexus_issue, mirror)
+    result_log = autonomous_log_issue() if re.fullmatch(r"autonomous-(\d+)-.+", source_comment_id) else nexus_issue
+    comment(result_log, mirror)
 
     handoff = next_handoff(agent, objective)
     if handoff:

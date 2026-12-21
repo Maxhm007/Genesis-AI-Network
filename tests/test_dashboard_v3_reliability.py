@@ -1,9 +1,12 @@
 import json
+import re
 from pathlib import Path
 
 import pytest
 
+from scripts import dashboard_navigation_fallback as nav
 from scripts import dashboard_v3_patch as v3
+from scripts import render_static_dashboard as static
 from scripts import render_static_sections as sections
 from scripts import validate_dashboard_artifact as artifact
 
@@ -111,3 +114,87 @@ def test_pages_workflow_runs_v3_patch_static_render_and_artifact_validation_in_o
     ]
     positions = [workflow.index(item) for item in order]
     assert positions == sorted(positions)
+
+
+@pytest.fixture
+def generated_page(tmp_path: Path) -> tuple[Path, str]:
+    page = tmp_path / "dashboard.html"
+    page.write_text(artifact.DASHBOARD.read_text(encoding="utf-8"), encoding="utf-8")
+    snapshot = tmp_path / "status.json"
+    snapshot.write_text(json.dumps(_payload()), encoding="utf-8")
+    nav.patch_navigation(page)
+    v3.patch(page)
+    sections.render(snapshot, page)
+    static.render_static(snapshot, page)
+    return page, page.read_text(encoding="utf-8")
+
+
+def _add_tab(html: str, panel: str, link: str = "") -> str:
+    return html.replace("</nav>", link + "</nav>", 1).replace(
+        "</body>", panel + "</body>", 1
+    )
+
+
+def test_generated_dashboard_passes_validation(generated_page):
+    path, _html = generated_page
+    artifact.validate(path)
+
+
+def test_missing_chat_control_detected_even_with_eight_other_tabs(generated_page):
+    path, html = generated_page
+    html, replaced = re.subn(r'<a\b[^>]*\bdata-view="chat"[^>]*>.*?</a>', "", html, count=1, flags=re.S)
+    assert replaced == 1
+    path.write_text(html, encoding="utf-8")
+    with pytest.raises(RuntimeError, match="missing navigation control.*chat"):
+        artifact.validate(path)
+
+
+def test_future_tab_with_control_enters_validation(generated_page):
+    path, html = generated_page
+    html = _add_tab(
+        html, "<section id='view-extra' class='view'>Extra</section>",
+        "<a href='#view-extra' data-view='extra'>Extra</a>",
+    )
+    path.write_text(html, encoding="utf-8")
+    artifact.validate(path)
+
+
+@pytest.mark.parametrize("decoy", [
+    "<!-- <a data-view='extra' href='#view-extra'>Comment only</a> -->",
+    "<template><a data-view='extra' href='#view-extra'>Template only</a></template>",
+    "<a hidden data-view='extra' href='#view-extra'>Hidden control</a>",
+])
+def test_future_tab_without_live_control_fails(generated_page, decoy):
+    path, html = generated_page
+    html = _add_tab(html, "<section id='view-extra' class='view'>Extra</section>", decoy)
+    path.write_text(html, encoding="utf-8")
+    with pytest.raises(RuntimeError, match="missing navigation control.*extra"):
+        artifact.validate(path)
+
+
+def test_navigation_target_must_be_a_real_panel(generated_page):
+    path, html = generated_page
+    html = _add_tab(html, '<p id="view-extra">Not a panel</p>',
+                    '<a data-view="extra" href="#view-extra">Extra</a>')
+    path.write_text(html, encoding="utf-8")
+    with pytest.raises(RuntimeError, match="broken tab target.*extra"):
+        artifact.validate(path)
+
+
+def test_duplicate_dashboard_target_fails(generated_page):
+    path, html = generated_page
+    html = _add_tab(html, '<div id="view-chat">Duplicate identifier</div>')
+    path.write_text(html, encoding="utf-8")
+    with pytest.raises(RuntimeError, match="duplicate tab target.*chat"):
+        artifact.validate(path)
+
+
+def test_existing_minimum_rejects_loss_of_both_controls_and_panels(tmp_path):
+    path = tmp_path / "dashboard.html"
+    html = _artifact_page()
+    for name in ("overview", "evolution"):
+        html = re.sub(rf'<a data-view="{name}"[^>]*>[^<]*</a>', "", html)
+        html = re.sub(rf'<section class="view" id="view-{name}">[^<]*</section>', "", html)
+    path.write_text(html, encoding="utf-8")
+    with pytest.raises(RuntimeError, match="at least eight distinct navigable tabs"):
+        artifact.validate(path)

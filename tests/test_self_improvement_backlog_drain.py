@@ -85,3 +85,36 @@ def test_missing_existing_issue_is_deferred_without_publishing(tmp_path: Path) -
     current = queue.get(source.task_id)
     assert current is not None
     assert current.state == "new"
+
+
+def test_already_routed_first_source_is_skipped_on_next_pass(tmp_path: Path) -> None:
+    queue, source = _source(tmp_path)
+    github = FakeGitHub(
+        [
+            {
+                "number": 340,
+                "state": "open",
+                "html_url": "https://github.test/issues/340",
+                "body": f"<!-- genesis-self-improvement-source:{source.task_id} -->\n",
+            }
+        ]
+    )
+
+    first = route_existing_self_improvement(tmp_path, requester=github.request)
+    assert len(first["routed"]) == 1
+    execution_id = first["routed"][0]["execution_task_id"]
+
+    second = route_existing_self_improvement(tmp_path, requester=github.request)
+    assert second["routed"] == []
+    assert second["deferred"] == []
+    assert second["blocked"] == []
+    assert second["already_routed"] == [
+        {
+            "source_task_id": source.task_id,
+            "execution_task_id": execution_id,
+            "github_issue_number": 340,
+            "execution_state": "new",
+        }
+    ]
+    assert {task.task_id for task in queue.list()} == {source.task_id, execution_id}
+    assert github.posts == []

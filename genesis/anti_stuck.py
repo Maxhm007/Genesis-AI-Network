@@ -166,6 +166,33 @@ def _parse_explicit_attempt(body: str) -> Attempt | None:
     return Attempt(strategy, provider, gene, target, blocker)
 
 
+def _record_attempt_result(body: str, records: list[dict]) -> None:
+    if body.startswith(AGENTIC_RESULT_PREFIX):
+        strategy = _marker_value(body, AGENTIC_RESULT_PREFIX)
+        status_match = re.search(r"repair status:\s*\x60([^\x60]+)\x60", body)
+        status = status_match.group(1).strip() if status_match else "failed"
+        for record in reversed(records):
+            if record["strategy"] == strategy and not record["result"]:
+                record["result"] = status
+                record["blocker"] = status
+                break
+    elif body.startswith(DEEPSEEK_RESULT_PREFIX):
+        status_match = re.search(r"repair status:\s*\x60([^\x60]+)\x60", body)
+        status = status_match.group(1).strip() if status_match else _marker_value(body, DEEPSEEK_RESULT_PREFIX)
+        for record in reversed(records):
+            if record["provider"] == "deepseek" and not record["result"]:
+                record["result"] = status
+                record["blocker"] = status
+                break
+
+
+def _counted_attempts(records: list[dict]) -> tuple[Attempt, ...]:
+    infrastructure_results = {
+        "baseline_failed", "baseline_tests_failed", "worker_failed_before_evidence",
+    }
+    return tuple(Attempt(**row) for row in records if row["result"] not in infrastructure_results)
+
+
 def target_attempt_history(comments: Iterable[dict], target: str) -> tuple[Attempt, ...]:
     """Recover explicit same-target attempts across legacy reset epochs.
 
@@ -188,31 +215,15 @@ def target_attempt_history(comments: Iterable[dict], target: str) -> tuple[Attem
             mutable.append(parsed.__dict__.copy())
             continue
 
-        if body.startswith(AGENTIC_RESULT_PREFIX):
-            strategy = _marker_value(body, AGENTIC_RESULT_PREFIX)
-            status_match = re.search(r"repair status:\s*\x60([^\x60]+)\x60", body)
-            status = status_match.group(1).strip() if status_match else "failed"
-            for record in reversed(mutable):
-                if record["strategy"] == strategy and not record["result"]:
-                    record["result"] = status
-                    record["blocker"] = status
-                    break
-        elif body.startswith(DEEPSEEK_RESULT_PREFIX):
-            status_match = re.search(r"repair status:\s*\x60([^\x60]+)\x60", body)
-            status = status_match.group(1).strip() if status_match else _marker_value(body, DEEPSEEK_RESULT_PREFIX)
-            for record in reversed(mutable):
-                if record["provider"] == "deepseek" and not record["result"]:
-                    record["result"] = status
-                    record["blocker"] = status
-                    break
+        _record_attempt_result(body, mutable)
 
-    return tuple(Attempt(**record) for record in mutable)
+    return _counted_attempts(mutable)
 
 
 def attempt_history(comments: Iterable[dict], token: str, target: str) -> tuple[Attempt, ...]:
     """Read one state epoch into a cross-lane attempt history."""
     rows = current_epoch_comments(comments, token)
-    attempts: list[Attempt] = []
+    records: list[dict] = []
     explicit = False
 
     for row in rows:
@@ -220,58 +231,19 @@ def attempt_history(comments: Iterable[dict], token: str, target: str) -> tuple[
         parsed = _parse_explicit_attempt(body)
         if parsed is not None:
             explicit = True
-            attempts.append(parsed)
-
-        if explicit:
-            continue
-
-        if body.startswith(AGENTIC_STRATEGY_PREFIX):
+            records.append(parsed.__dict__.copy())
+        elif not explicit and body.startswith(AGENTIC_STRATEGY_PREFIX):
             strategy = _marker_value(body, AGENTIC_STRATEGY_PREFIX)
             provider = "qwen3" if strategy == "qwen3_fallback" else "agentic-default"
-            attempts.append(
-                Attempt(
-                    strategy=strategy,
-                    provider=provider,
-                    gene="Gene 0",
-                    target=target,
-                )
-            )
-            continue
-
-        if body.startswith(DEEPSEEK_ATTEMPT_PREFIX):
+            records.append(Attempt(strategy, provider, "Gene 0", target).__dict__.copy())
+        elif not explicit and body.startswith(DEEPSEEK_ATTEMPT_PREFIX):
             strategy_match = re.search(r"strategy\s+\x60([^\x60]+)\x60", body)
             strategy = strategy_match.group(1).strip() if strategy_match else "deepseek_attempt"
-            attempts.append(
-                Attempt(
-                    strategy=strategy,
-                    provider="deepseek",
-                    gene="Gene 003",
-                    target=target,
-                )
-            )
+            records.append(Attempt(strategy, "deepseek", "Gene 003", target).__dict__.copy())
+        else:
+            _record_attempt_result(body, records)
 
-    mutable = [attempt.__dict__.copy() for attempt in attempts]
-    for row in rows:
-        body = _body(row)
-        if body.startswith(AGENTIC_RESULT_PREFIX):
-            strategy = _marker_value(body, AGENTIC_RESULT_PREFIX)
-            status_match = re.search(r"repair status:\s*\x60([^\x60]+)\x60", body)
-            status = status_match.group(1).strip() if status_match else "failed"
-            for record in reversed(mutable):
-                if record["strategy"] == strategy and not record["result"]:
-                    record["result"] = status
-                    record["blocker"] = status
-                    break
-        elif body.startswith(DEEPSEEK_RESULT_PREFIX):
-            status_match = re.search(r"repair status:\s*\x60([^\x60]+)\x60", body)
-            status = status_match.group(1).strip() if status_match else _marker_value(body, DEEPSEEK_RESULT_PREFIX)
-            for record in reversed(mutable):
-                if record["provider"] == "deepseek" and not record["result"]:
-                    record["result"] = status
-                    record["blocker"] = status
-                    break
-
-    return tuple(Attempt(**record) for record in mutable)
+    return _counted_attempts(records)
 
 
 def materially_equivalent_attempt(history: Iterable[Attempt], candidate: Attempt) -> bool:

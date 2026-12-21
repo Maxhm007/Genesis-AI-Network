@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 
 PAGES = (
@@ -30,7 +31,7 @@ def test_pages_routes_are_in_sync():
 
 def test_live_nexus_chat_is_preserved():
     text = Path("web/index.html").read_text(encoding="utf-8")
-    assert "NEXUS_ISSUE=1000" in text
+    assert f"NEXUS_ISSUE={json.loads(Path('config/genesis_teammates.json').read_text())['workspaces']['nexus']}" in text
     assert "postComment" in text
     assert "waitResult" in text
     assert "Connect GitHub" in text

@@ -38,7 +38,7 @@ def route_tasks(root: Path, *, open_issue_count: int | None = None) -> dict:
             # into their bounded execution tasks while publication of new
             # self-improvement Issues remains disabled.
             self_improvement_issues = route_existing_self_improvement(root)
-        else:
+        elif not backlog_reduction:
             self_improvement_issues = route_self_improvement(root)
 
         # Dedupe remains safe/useful during drain mode because it reduces duplicate

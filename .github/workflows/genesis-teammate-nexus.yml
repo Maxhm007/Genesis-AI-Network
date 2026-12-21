@@ -61,7 +61,7 @@ jobs:
   route:
     if: >-
       (github.event_name == 'workflow_dispatch') ||
-      (github.event.issue.number == 1000 &&
+      (github.event.issue.number == 1419 &&
        github.event.comment.user.login == github.repository_owner &&
        !startsWith(github.event.comment.body, '<!-- genesis-'))
     runs-on: ubuntu-latest

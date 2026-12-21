@@ -58,7 +58,6 @@ def _aria_current_script() -> str:
     if (typeof window.switchView === 'function') window.switchView(view);
     setCurrent(view);
   }}
-  navItems.forEach((item) => item.addEventListener('click', () => setCurrent(item.dataset.view)));
   window.addEventListener('hashchange', syncFromLocation);
   syncFromLocation();
 }})();
@@ -89,6 +88,13 @@ def patch_navigation(path: Path = DASHBOARD) -> None:
     # Progressive enhancement must bind to either anchors or legacy buttons.
     html = html.replace("document.querySelectorAll('.nav button')", "document.querySelectorAll('.nav [data-view]')")
 
+    # Legacy generated pages switch panels immediately on any click. Let the
+    # anchors commit navigation first, then update both panel and current link.
+    html = html.replace(
+        "document.querySelectorAll('.nav [data-view]').forEach(b=>b.onclick=()=>switchView(b.dataset.view));",
+        "",
+    )
+
     # Verify every nav target exists in the generated page.
     links = re.findall(r'<a[^>]*data-view="([^"]+)"[^>]*href="#view-([^"]+)"', html)
     if not links:
@@ -116,10 +122,15 @@ def patch_navigation(path: Path = DASHBOARD) -> None:
         html = html.replace("</style>", _target_aware_css(views) + "\n</style>", 1)
 
     # Expose the current navigation item to assistive technology. The first
-    # generated active link gets an initial aria-current value above; this
-    # runtime synchronizer keeps exactly one item current after hash navigation
-    # or JavaScript-enhanced clicks and removes stale values from inactive items.
-    if ARIA_CURRENT_MARKER not in html:
+    # generated active link gets an initial aria-current value above. A click
+    # may open a new tab or be canceled, so only committed hash navigation
+    # updates the current item. Refresh the generated script on older artifacts.
+    if ARIA_CURRENT_MARKER in html:
+        script_pattern = rf"<script>\s*/\* {ARIA_CURRENT_MARKER} \*/.*?</script>"
+        html, replacements = re.subn(script_pattern, lambda _: _aria_current_script(), html, flags=re.S)
+        if replacements != 1:
+            raise RuntimeError("Expected exactly one dashboard accessibility script")
+    else:
         if "</body>" not in html:
             raise RuntimeError("Dashboard body marker not found")
         html = html.replace("</body>", _aria_current_script() + "\n</body>", 1)
