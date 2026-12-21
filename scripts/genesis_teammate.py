@@ -92,6 +92,7 @@ def autonomous_log_issue() -> int:
 
 def team_workspace_issues() -> set[int]:
     protected = {int(v) for v in CONFIG.get("workspaces", {}).values()}
+    protected.update(int(v) for v in CONFIG.get("retired_workspaces", []))
     if "autonomous_assignment_log_issue" in CONFIG:
         protected.add(autonomous_log_issue())
     return protected
