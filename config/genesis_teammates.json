@@ -4,13 +4,14 @@
   "owner_entrypoint": "nexus",
   "autonomous_assignment_log_issue": 1284,
   "workspaces": {
-    "nexus": 1000,
+    "nexus": 1419,
     "atlas": 1001,
     "forge": 1002,
     "sentinel": 1003,
     "scout": 1004,
     "recovery": 1392
   },
+  "retired_workspaces": [1000, 1005],
   "workflows": {
     "atlas": "genesis-teammate-atlas.yml",
     "forge": "genesis-teammate-forge.yml",
