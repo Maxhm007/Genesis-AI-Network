@@ -99,7 +99,8 @@ def test_autonomous_specialist_reuses_original_issue_and_wakes_executor(monkeypa
     assert any("**Execution issue:** #867" in body for _, body in comments)
 
 
-@pytest.mark.parametrize("source", [issue(state="closed"), issue(pull_request={"url": "pr"}), issue(1000)])
+@pytest.mark.parametrize("source", [issue(state="closed"), issue(pull_request={"url": "pr"}), issue(1000), issue(1005),
+                                  issue(team.CONFIG["workspaces"]["nexus"])])
 def test_stale_or_workspace_source_cannot_create_duplicate_task(monkeypatch, source):
     calls = []
     monkeypatch.setattr(team, "request", lambda method, path, payload=None:
@@ -107,6 +108,13 @@ def test_stale_or_workspace_source_cannot_create_duplicate_task(monkeypatch, sou
     with pytest.raises(RuntimeError):
         team.create_execution_issue("forge", "implementation", f"autonomous-{source['number']}-run")
     assert len(calls) == 1
+
+
+def test_owner_route_matches_current_nexus_workspace():
+    workflow = Path(".github/workflows/genesis-teammate-nexus.yml").read_text()
+    assert f"github.event.issue.number == {team.CONFIG['workspaces']['nexus']}" in workflow
+    assert "github.event.comment.user.login == github.repository_owner" in workflow
+    assert {1000, 1005} <= team.team_workspace_issues()
 
 
 def test_team_evolution_reuses_task_after_failed_wake(monkeypatch):
