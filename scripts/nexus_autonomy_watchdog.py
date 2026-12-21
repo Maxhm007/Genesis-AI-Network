@@ -305,7 +305,11 @@ def check(
 
     token = os.environ.get("GITHUB_TOKEN", "").strip() or os.environ.get("GH_TOKEN", "").strip()
     body = f"""{MARKER}
-Nexus detected that Genesis is not maintaining its autonomous operating loop.
+    rank = 0
+    if any(row.state not in TERMINAL_STATES for row in executions):
+        rank = 1
+    else:
+        rank = 2
 
 ### Detected faults
 {chr(10).join(f"- {fault}" for fault in assessment["faults"])}
