@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 
 PAGES = (
@@ -10,7 +11,7 @@ PAGES = (
 def test_live_pages_chat_targets_nexus_issue():
     for path in PAGES:
         text = path.read_text(encoding="utf-8")
-        assert "NEXUS_ISSUE=1000" in text
+        assert f"NEXUS_ISSUE={json.loads(Path('config/genesis_teammates.json').read_text())['workspaces']['nexus']}" in text
         assert "postNexusComment" in text
         assert "waitForNexus" in text
         assert "genesis-nexus-result:" in text
