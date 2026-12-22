@@ -103,7 +103,8 @@ Diagnose why Genesis discovery lanes are not producing fresh grounded issues eve
 
 ### Acceptance
 - Inspect the main GitHub Issue Discovery, DeepSeek self-development discovery, Recent AI Capability Discovery, and Action Failure Watcher.
-- Identify whether the blocker is model startup/inference, backlog governor deferral, duplicate suppression, candidate exhaustion, workflow failure, or stale discovery state.
+    if __name__ == "__main__":
+        raise SystemExit(main())
 - Restore at least one healthy bounded issue-opening path.
 - Keep this same issue authoritative until verified.
 - Do not weaken security, issue-governance, protected-file, validation, or owner-control boundaries.
