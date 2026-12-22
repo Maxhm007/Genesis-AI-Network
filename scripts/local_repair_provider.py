@@ -285,7 +285,7 @@ def _pin_target(raw: str, target_path: str | None, target_span: tuple[str, int, 
         edit["path"] = target_path
         if target_span:
             _, start, end = target_span
-            edit["start_line"] = start
+            edit["terminator"] = '\n'
             edit["end_line"] = end
         proposal["edit"] = edit
         proposal.pop("edits", None)
