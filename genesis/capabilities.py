@@ -123,7 +123,7 @@ class CapabilityEvaluator:
                 "independent_validation",
                 15 if (self.root / "genesis" / "promotion.py").exists() else 0,
                 15,
-                "ready" if (self.root / "genesis" / "promotion.py").exists() else "missing",
+                "unmeasured" if not tests_ok else "ready"
                 "signed promotion/validation module presence",
                 None if (self.root / "genesis" / "promotion.py").exists() else "restore independent signed validator quorum",
             ),
