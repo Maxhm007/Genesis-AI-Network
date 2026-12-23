@@ -73,3 +73,62 @@ def test_issue_solver_does_not_publish_partial_counts(scenario):
     if node is None:
         pytest.skip("Node.js is required for the inline dashboard test")
     subprocess.run([node, "-e", NODE_TEST, str(DASHBOARD), scenario], check=True, timeout=15)
+
+
+HEALTH_NODE_TEST = r"""
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
+const html = fs.readFileSync(process.argv[1], 'utf8');
+const script = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)]
+  .map(match => match[1]).find(script => script.includes('async function loadIssueSolver()'));
+const startup = script.indexOf('load();loadIssueSolver();');
+const elements = new Map();
+let failed = false;
+let empty = false;
+const element = id => {
+  if (!elements.has(id)) elements.set(id, {});
+  return elements.get(id);
+};
+const context = vm.createContext({
+  document: {querySelector: element},
+  async fetch(url) {
+    const registry = url.includes('GENE_REGISTRY.json');
+    if (failed) return {ok: false, status: 403, async json() { return {message: 'API rate limit exceeded'}; }};
+    return {ok: true, async json() {
+      return registry
+        ? {genes: [{display_identity: 'Gene 0', status: 'active', repository: 'example/genesis'}]}
+        : {workflow_runs: empty ? [] : [{name: 'Gene Pulse', conclusion: 'success', created_at: new Date().toISOString()}]};
+    }};
+  },
+});
+(async () => {
+  vm.runInContext(script.slice(0, startup), context);
+  await vm.runInContext('load()', context);
+  assert.equal(element('#network').textContent, 1);
+  assert.equal(element('#active').textContent, 1);
+  assert.equal(element('#pulse').textContent, '✓');
+  failed = true;
+  await vm.runInContext('load()', context);
+  assert.equal(element('#network').textContent, '—');
+  assert.equal(element('#active').textContent, '—');
+  assert.match(element('#genes').innerHTML, /unavailable/i);
+  assert.equal(element('#pulse').textContent, '—');
+  assert.match(element('#pulseTime').textContent, /unavailable/i);
+  assert.match(element('#runs').innerHTML, /unavailable/i);
+  failed = false;
+  empty = true;
+  await vm.runInContext('load()', context);
+  assert.equal(element('#network').textContent, 1);
+  assert.equal(element('#active').textContent, 1);
+  assert.equal(element('#pulseTime').textContent, 'no pulse run yet');
+  assert.match(element('#runs').innerHTML, /no workflow data/i);
+})().catch(error => { console.error(error); process.exitCode = 1; });
+"""
+
+
+def test_health_dashboard_marks_failed_refresh_unavailable():
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("Node.js is required for the inline dashboard test")
+    subprocess.run([node, "-e", HEALTH_NODE_TEST, str(DASHBOARD)], check=True, timeout=15)
