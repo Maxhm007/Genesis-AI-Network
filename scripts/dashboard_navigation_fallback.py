@@ -4,6 +4,7 @@ import re
 from pathlib import Path
 
 DASHBOARD = Path("docs/status/index.html")
+ARIA_CURRENT_MARKER = "aria-current: page"
 
 FALLBACK_CSS = r'''
 /* genesis-no-js-navigation */
