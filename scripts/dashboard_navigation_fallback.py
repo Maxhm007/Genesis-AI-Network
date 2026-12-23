@@ -46,6 +46,7 @@ def _aria_current_script() -> str:
   }}
   function currentView() {{
     const hash = window.location.hash || '';
+    if (!hash) return navItems[0].dataset.view;
     if (hash.startsWith('#view-')) {{
       const requested = hash.slice(6);
       if (navItems.some((item) => item.dataset.view === requested)) return requested;
