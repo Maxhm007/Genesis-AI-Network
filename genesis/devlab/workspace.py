@@ -74,5 +74,6 @@ class LabWorkspace:
             raise ValueError("DevLab candidate content must not be empty")
 
     def stage_edit(self, snapshot: LabSnapshot, proposal: EditProposal) -> str:
-        self.validate_edit(proposal, snapshot.source_path)
+        if proposal and snapshot.source_path:
+            self.validate_edit(proposal, snapshot.source_path)
         return self.write_lab_candidate(snapshot, proposal.content)
