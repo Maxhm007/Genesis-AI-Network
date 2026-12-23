@@ -186,3 +186,66 @@ def test_current_tab_follows_navigation_not_click_intent(tmp_path: Path):
             capture_output=True,
         )
         assert completed.returncode == 0, f"{page.name}: {completed.stderr}"
+
+
+def test_browser_back_to_unhashed_dashboard_restores_default_tab(tmp_path: Path):
+    import re
+    import shutil
+    import subprocess
+
+    node = shutil.which("node")
+    if node is None:
+        import pytest
+        pytest.skip("Node.js is required for the dashboard navigation test")
+
+    generated = tmp_path / "index.html"
+    generated.write_text(_page(), encoding="utf-8")
+    nav.patch_navigation(generated)
+    published = Path(__file__).resolve().parents[1] / nav.DASHBOARD
+    for page in (generated, published):
+        script = next(
+            part for part in re.findall(r"<script>(.*?)</script>", page.read_text(encoding="utf-8"), re.S)
+            if nav.ARIA_CURRENT_MARKER in part
+        )
+        program = r"""
+        const assert = require('node:assert/strict');
+        const vm = require('node:vm');
+        const fs = require('node:fs');
+        const items = ['overview', 'issues'].map(view => ({
+          dataset: {view}, current: false, active: view === 'overview',
+          setAttribute() { this.current = true; },
+          removeAttribute() { this.current = false; }
+        }));
+        const events = {};
+        const location = {hash: ''};
+        let visible = 'overview';
+        const window = {location, addEventListener(event, callback) { events[event] = callback; },
+          switchView(view) {
+            visible = view;
+            items.forEach(item => { item.active = item.dataset.view === view; });
+          }
+        };
+        const document = {
+          querySelectorAll: () => items,
+          querySelector: () => items.find(item => item.active)
+        };
+        vm.runInNewContext(fs.readFileSync(0, 'utf8'), {window, document});
+        const current = () => items.filter(item => item.current).map(item => item.dataset.view);
+        assert.deepEqual(current(), ['overview']);
+        location.hash = '#view-issues';
+        events.hashchange();
+        assert.equal(visible, 'issues');
+        assert.deepEqual(current(), ['issues']);
+        // Browser Back returns to the original URL with no fragment.
+        location.hash = '';
+        events.hashchange();
+        assert.equal(visible, 'overview');
+        assert.deepEqual(current(), ['overview']);
+        // Browser Forward restores the issue tab.
+        location.hash = '#view-issues';
+        events.hashchange();
+        assert.equal(visible, 'issues');
+        assert.deepEqual(current(), ['issues']);
+        """
+        completed = subprocess.run([node, "-e", program], input=script, text=True, capture_output=True)
+        assert completed.returncode == 0, f"{page.name}: {completed.stderr}"
