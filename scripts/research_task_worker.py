@@ -10,7 +10,6 @@ def main() -> None:
     adoption = route_existing_self_improvement(root)
     result = ImmortalityResearchWorker(root).run_one()
     print(json.dumps({"self_improvement_adoption": adoption, "worker": result}, indent=2))
-
-
-if __name__ == "__main__":
+if __name__ == '__main__':
+    main()
     main()
