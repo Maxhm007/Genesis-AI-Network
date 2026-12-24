@@ -62,7 +62,8 @@ async function loadIssueSolver(){
     const issues=await fetchOpenIssues();
     const active=issues.filter(issue=>hasLabel(issue,'genesis-repair-in-progress'));
     const routing=issues.filter(issue=>hasLabel(issue,'genesis-needs-routing'));
-    const other=Math.max(0,issues.length-active.length-routing.length);
+    // Labels can overlap; queued/monitoring means neither of the two states.
+    const other=issues.filter(issue=>!hasLabel(issue,'genesis-repair-in-progress')&&!hasLabel(issue,'genesis-needs-routing')).length;
     document.querySelector('#issues').textContent=issues.length;
     document.querySelector('#solverOpen').textContent=issues.length;
     document.querySelector('#solverActive').textContent=active.length;

@@ -40,7 +40,10 @@ const context = vm.createContext({
       number: (page - 1) * 100 + offset + 1,
       title: 'Issue ' + ((page - 1) * 100 + offset + 1),
       html_url: 'https://github.com/example/example/issues/' + ((page - 1) * 100 + offset + 1),
-      labels: page === 4 && offset === 0 ? [{name: 'genesis-repair-in-progress'}] : [],
+      labels: page === 4 && offset === 0
+        ? [{name: 'genesis-repair-in-progress'}, ...(scenario === 'overlap' ? ['genesis-needs-routing'] : [])]
+        : scenario === 'overlap' && page === 1 && offset === 1
+          ? [{name: 'genesis-needs-routing'}] : [],
       ...(page === 1 && offset === 0 ? {pull_request: {}} : {}),
     }));
     return {ok: true, async json() { return issues; }};
@@ -52,9 +55,9 @@ const context = vm.createContext({
   await vm.runInContext('loadIssueSolver()', context);
   const values = elementsWithCounts.map(key => elements.get(key).textContent);
   const current = elements.get('#currentRepair').innerHTML;
-  if (scenario === 'complete') {
+  if (scenario === 'complete' || scenario === 'overlap') {
     assert.deepEqual(pages, [1, 2, 3, 4]);
-    assert.deepEqual(values, [300, 300, 1, 0, 299]);
+    assert.deepEqual(values, scenario === 'overlap' ? [300, 300, 1, 2, 298] : [300, 300, 1, 0, 299]);
     assert.match(current, /#301/);
     assert.ok(elements.get('#repairStage').classList.has('live'));
   } else {
@@ -67,7 +70,7 @@ const context = vm.createContext({
 """
 
 
-@pytest.mark.parametrize("scenario", ["complete", "bounded", "failure"])
+@pytest.mark.parametrize("scenario", ["complete", "bounded", "failure", "overlap"])
 def test_issue_solver_does_not_publish_partial_counts(scenario):
     node = shutil.which("node")
     if node is None:
