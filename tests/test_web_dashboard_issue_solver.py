@@ -210,3 +210,67 @@ def test_issue_solver_ignores_out_of_order_refresh(scenario):
     if node is None:
         pytest.skip("Node.js is required for the inline dashboard test")
     subprocess.run([node, "-e", REFRESH_NODE_TEST, str(DASHBOARD), scenario], check=True, timeout=15)
+
+
+HEALTH_REFRESH_NODE_TEST = r"""
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
+const html = fs.readFileSync(process.argv[1], 'utf8');
+const script = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)]
+  .map(match => match[1]).find(script => script.includes('async function loadIssueSolver()'));
+const startup = script.indexOf('load();loadIssueSolver();');
+const [endpoint, scenario] = process.argv[2].split(':');
+const elements = new Map();
+const element = id => {
+  if (!elements.has(id)) elements.set(id, {});
+  return elements.get(id);
+};
+let settle, reached;
+const blocked = new Promise(resolve => { settle = resolve; });
+const waiting = new Promise(resolve => { reached = resolve; });
+const failure = {ok: false, status: 403};
+let newer = false;
+const response = (kind, fresh) => ({
+  ok: true, async json() {
+    if (kind === 'registry') return {genes: Array.from({length: fresh ? 2 : 1}, () => ({
+      display_identity: fresh ? 'New gene' : 'Old gene', status: 'active', repository: 'example/genesis'
+    }))};
+    return {workflow_runs: [{name: fresh ? 'New run' : 'Old run',
+      conclusion: fresh ? 'success' : 'failure', created_at: new Date().toISOString()}]};
+  }
+});
+const context = vm.createContext({
+  document: {querySelector: element},
+  async fetch(url) {
+    const kind = url.includes('GENE_REGISTRY.json') ? 'registry'
+      : url.includes('/actions/workflows/gene-pulse.yml/runs?') ? 'pulse' : 'runs';
+    if (!newer && kind === endpoint) {
+      reached();
+      return blocked;
+    }
+    return newer && scenario === 'latest-failure' && kind === endpoint ? failure : response(kind, newer);
+  }
+});
+(async () => {
+  vm.runInContext(script.slice(0, startup), context);
+  const older = vm.runInContext('load()', context);
+  await waiting;
+  newer = true;
+  await vm.runInContext('load()', context);
+  const before = JSON.stringify([...elements]);
+  settle(scenario === 'older-failure' ? failure : response(endpoint, false));
+  await older;
+  assert.equal(JSON.stringify([...elements]), before, 'Older refresh overwrote newer health data');
+})().catch(error => { console.error(error); process.exitCode = 1; });
+"""
+
+
+@pytest.mark.parametrize("endpoint", ["registry", "runs", "pulse"])
+@pytest.mark.parametrize("scenario", ["older-success", "older-failure", "latest-failure"])
+def test_health_dashboard_ignores_out_of_order_refresh(endpoint, scenario):
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("Node.js is required for the inline dashboard test")
+    subprocess.run([node, "-e", HEALTH_REFRESH_NODE_TEST, str(DASHBOARD),
+                    f"{endpoint}:{scenario}"], check=True, timeout=15)
