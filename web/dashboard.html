@@ -28,12 +28,18 @@ function renderLearnedCapabilities(source){
   document.querySelector('#selfProof').innerHTML='Proof rule: read <code>genesis/learned_capabilities.py</code> directly from <code>main</code>. A capability appears here only after it is present in the promoted learned-capability registry. Candidate-only work is not counted.';
   document.querySelector('#improvements').innerHTML=items.length?items.map(name=>`<article class="improvement"><div class="improvement-top"><h3>${esc(name.replaceAll('_',' '))}</h3><a aria-label="Open learned capability evidence" href="https://github.com/Maxhm007/Genesis-AI-Network/blob/main/genesis/learned_capabilities.py">↗</a></div><div class="badges"><span class="badge promoted">Promoted to main</span><span class="badge self">Learned capability</span></div><div class="proof"><span>${esc(name)}</span><span>•</span><span>Genesis learned-capability registry</span></div></article>`).join(''):'<span class="muted">No promoted learned capabilities are registered yet.</span>';
 }
+// Never overwrite newer promoted-registry evidence with an older refresh.
+let selfRefresh=0;
 async function loadSelfImprovements(){
+  const refresh=++selfRefresh;
   try{
     const response=await fetch(LEARNED_RAW,{cache:'no-store'});
     if(!response.ok)throw new Error('registry '+response.status);
-    renderLearnedCapabilities(await response.text());
+    const source=await response.text();
+    if(refresh!==selfRefresh)return;
+    renderLearnedCapabilities(source);
   }catch(e){
+    if(refresh!==selfRefresh)return;
     document.querySelector('#selfCount').textContent='—';
     document.querySelector('#selfLatest').textContent='—';
     document.querySelector('#selfSource').textContent='unavailable';
