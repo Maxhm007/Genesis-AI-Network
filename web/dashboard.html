@@ -55,11 +55,15 @@ async function fetchOpenIssues(){
 }
 const hasLabel=(issue,name)=>(issue.labels||[]).some(label=>(typeof label==='string'?label:label.name)===name);
 const issueTarget=issue=>{const match=String(issue?.body||'').match(/-\s+\*\*Target:\*\*\s+`([^`]+)`/);return match?match[1]:'';};
+// A slow previous refresh must not replace newer counts or availability.
+let issueRefresh=0;
 async function loadIssueSolver(){
+  const refresh=++issueRefresh;
   const repairStage=document.querySelector('#repairStage');
   const currentRepair=document.querySelector('#currentRepair');
   try{
     const issues=await fetchOpenIssues();
+    if(refresh!==issueRefresh)return;
     const active=issues.filter(issue=>hasLabel(issue,'genesis-repair-in-progress'));
     const routing=issues.filter(issue=>hasLabel(issue,'genesis-needs-routing'));
     // Labels can overlap; queued/monitoring means neither of the two states.
@@ -78,6 +82,7 @@ async function loadIssueSolver(){
       currentRepair.innerHTML='<div class="current-repair-head"><div><span class="label">Current bounded repair</span><div class="current-repair-title">No issue is currently reserved by the bounded repair worker.</div></div><span class="state-chip">idle / selecting</span></div><div class="current-repair-meta">The sequential controller can select the next eligible routed issue without allowing concurrent repair promotion.</div>';
     }
   }catch(e){
+    if(refresh!==issueRefresh)return;
     document.querySelector('#issues').textContent='—';
     document.querySelector('#solverOpen').textContent='—';
     document.querySelector('#solverActive').textContent='—';

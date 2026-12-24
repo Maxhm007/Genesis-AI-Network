@@ -155,3 +155,58 @@ def test_health_dashboard_marks_failed_refresh_unavailable():
     if node is None:
         pytest.skip("Node.js is required for the inline dashboard test")
     subprocess.run([node, "-e", HEALTH_NODE_TEST, str(DASHBOARD)], check=True, timeout=15)
+
+
+REFRESH_NODE_TEST = r"""
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
+const html = fs.readFileSync(process.argv[1], 'utf8');
+const script = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)]
+  .map(match => match[1]).find(script => script.includes('async function loadIssueSolver()'));
+const startup = script.indexOf('load();loadIssueSolver();');
+const scenario = process.argv[2];
+const elements = new Map();
+let settleFirst;
+let calls = 0;
+const first = new Promise(resolve => { settleFirst = resolve; });
+const issue = {number: 7, title: 'Current issue', html_url: 'https://github.com/example/example/issues/7',
+  labels: [{name: 'genesis-repair-in-progress'}]};
+const response = issues => ({ok: true, async json() { return issues; }});
+const failure = {ok: false, status: 403};
+const context = vm.createContext({
+  document: {querySelector(id) {
+    if (!elements.has(id)) elements.set(id, {classList: new Set()});
+    const element = elements.get(id);
+    element.classList.remove = element.classList.delete;
+    element.classList.toggle = function(name, on) { on ? this.add(name) : this.delete(name); };
+    return element;
+  }},
+  async fetch() {
+    calls += 1;
+    if (calls === 1) return first;
+    return scenario === 'latest-failure' ? failure : response([issue]);
+  },
+});
+(async () => {
+  vm.runInContext(script.slice(0, startup), context);
+  const older = vm.runInContext('loadIssueSolver()', context);
+  await vm.runInContext('loadIssueSolver()', context);
+  assert.equal(calls, 2);
+  settleFirst(scenario === 'older-failure' ? failure : response([]));
+  await older;
+  const available = scenario !== 'latest-failure';
+  assert.equal(elements.get('#solverActive').textContent, available ? 1 : '—');
+  assert.equal(elements.get('#issues').textContent, available ? 1 : '—');
+  assert.match(elements.get('#currentRepair').innerHTML, available ? /#7/ : /unavailable/i);
+  assert.equal(elements.get('#repairStage').classList.has('live'), available);
+})().catch(error => { console.error(error); process.exitCode = 1; });
+"""
+
+
+@pytest.mark.parametrize("scenario", ["older-success", "older-failure", "latest-failure"])
+def test_issue_solver_ignores_out_of_order_refresh(scenario):
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("Node.js is required for the inline dashboard test")
+    subprocess.run([node, "-e", REFRESH_NODE_TEST, str(DASHBOARD), scenario], check=True, timeout=15)
