@@ -91,6 +91,8 @@ let failed = false;
 let empty = false;
 let recentFailed = false;
 let pulseFailed = false;
+let pulseConclusion = 'success';
+let pulseStatus = 'completed';
 const element = id => {
   if (!elements.has(id)) elements.set(id, {});
   return elements.get(id);
@@ -106,7 +108,7 @@ const context = vm.createContext({
       return registry
         ? {genes: [{display_identity: 'Gene 0', status: 'active', repository: 'example/genesis'}]}
         : {workflow_runs: empty ? [] : pulse
-            ? [{name: 'Gene Pulse', conclusion: 'success', created_at: new Date(Date.now() - 2 * 86400000).toISOString()}]
+            ? [{name: 'Gene Pulse', conclusion: pulseConclusion, status: pulseStatus, created_at: new Date(Date.now() - 2 * 86400000).toISOString()}]
             : [{name: 'Genesis PR Baseline', conclusion: 'success', created_at: new Date().toISOString()}]};
     }};
   },
@@ -119,6 +121,21 @@ const context = vm.createContext({
   assert.equal(element('#pulse').textContent, '✓');
   assert.match(element('#pulseTime').textContent, /2d ago/);
   assert.match(element('#runs').innerHTML, /Genesis PR Baseline/);
+  // An unfinished run must not look identical to a failed or cancelled run.
+  for (const [conclusion, status, symbol, label] of [
+    ['failure', 'completed', '!', 'failure'],
+    ['cancelled', 'completed', '!', 'cancelled'],
+    [null, 'in_progress', '•', 'in progress'],
+    [null, 'queued', '•', 'queued'],
+  ]) {
+    pulseConclusion = conclusion;
+    pulseStatus = status;
+    await vm.runInContext('load()', context);
+    assert.equal(element('#pulse').textContent, symbol);
+    assert.match(element('#pulseTime').textContent, new RegExp(label + ' · 2d ago'));
+  }
+  pulseConclusion = 'success';
+  pulseStatus = 'completed';
   // Each metric stays accurate when only the other endpoint fails.
   recentFailed = true;
   await vm.runInContext('load()', context);
