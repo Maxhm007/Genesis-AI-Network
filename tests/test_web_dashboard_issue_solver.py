@@ -89,6 +89,8 @@ const startup = script.indexOf('load();loadIssueSolver();');
 const elements = new Map();
 let failed = false;
 let empty = false;
+let recentFailed = false;
+let pulseFailed = false;
 const element = id => {
   if (!elements.has(id)) elements.set(id, {});
   return elements.get(id);
@@ -97,11 +99,15 @@ const context = vm.createContext({
   document: {querySelector: element},
   async fetch(url) {
     const registry = url.includes('GENE_REGISTRY.json');
-    if (failed) return {ok: false, status: 403, async json() { return {message: 'API rate limit exceeded'}; }};
+    const pulse = url.includes('/actions/workflows/gene-pulse.yml/runs?');
+    if (failed || (pulse && pulseFailed) || (!registry && !pulse && recentFailed))
+      return {ok: false, status: 403, async json() { return {message: 'API rate limit exceeded'}; }};
     return {ok: true, async json() {
       return registry
         ? {genes: [{display_identity: 'Gene 0', status: 'active', repository: 'example/genesis'}]}
-        : {workflow_runs: empty ? [] : [{name: 'Gene Pulse', conclusion: 'success', created_at: new Date().toISOString()}]};
+        : {workflow_runs: empty ? [] : pulse
+            ? [{name: 'Gene Pulse', conclusion: 'success', created_at: new Date(Date.now() - 2 * 86400000).toISOString()}]
+            : [{name: 'Genesis PR Baseline', conclusion: 'success', created_at: new Date().toISOString()}]};
     }};
   },
 });
@@ -111,6 +117,20 @@ const context = vm.createContext({
   assert.equal(element('#network').textContent, 1);
   assert.equal(element('#active').textContent, 1);
   assert.equal(element('#pulse').textContent, '✓');
+  assert.match(element('#pulseTime').textContent, /2d ago/);
+  assert.match(element('#runs').innerHTML, /Genesis PR Baseline/);
+  // Each metric stays accurate when only the other endpoint fails.
+  recentFailed = true;
+  await vm.runInContext('load()', context);
+  assert.equal(element('#pulse').textContent, '✓');
+  assert.match(element('#runs').innerHTML, /unavailable/i);
+  recentFailed = false;
+  pulseFailed = true;
+  await vm.runInContext('load()', context);
+  assert.equal(element('#pulse').textContent, '—');
+  assert.match(element('#pulseTime').textContent, /unavailable/i);
+  assert.match(element('#runs').innerHTML, /Genesis PR Baseline/);
+  pulseFailed = false;
   failed = true;
   await vm.runInContext('load()', context);
   assert.equal(element('#network').textContent, '—');
