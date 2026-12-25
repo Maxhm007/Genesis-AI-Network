@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import shutil
 import subprocess
+import sys
 import tempfile
 from pathlib import Path, PurePosixPath
 
@@ -95,7 +96,7 @@ class IterativeGenesisDevLab(GenesisDevLab):
         independent validators, so this only removes redundant full-suite work
         from failed intermediate revisions.
         """
-        command = ["python", "-m", "pytest", "-q", *targets]
+        command = [sys.executable, "-m", "pytest", "-q", *targets]
         try:
             result = subprocess.run(
                 command,
