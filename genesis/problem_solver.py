@@ -162,6 +162,7 @@ class AutonomousProblemSolver:
         previous = [
             row for row in task.failure_history
             if str(row.get("classification", "")) == diagnosis.classification
+            if str(row.get("classification", "")) == diagnosis.classification
         ]
         payload = {
             "task_id": task.task_id,
