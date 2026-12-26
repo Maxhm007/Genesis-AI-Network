@@ -183,6 +183,37 @@ class MutualTests(unittest.TestCase):
     def test_self_healing_workflow_never_retries_itself(self):
         self.assertEqual(heal.select_failure([run(name="Eve self-healing watchdog")], NOW), [])
         self.assertEqual(heal.select_failure([run(name="Genesis self-healing watchdog")], NOW), [])
+        self.assertEqual(heal.select_failure([run(name="Eve uses Genesis healing engine")], NOW), [])
+        self.assertEqual(heal.select_failure([run(name="Genesis uses Eve healing engine")], NOW), [])
+
+    def test_find_ticket_falls_back_to_issues_list_on_search_403(self):
+        import io
+        import json
+        import urllib.error
+
+        class Resp(io.BytesIO):
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+        calls = []
+
+        def opener(req, timeout=25):
+            calls.append(req.full_url)
+            if "/search/issues?q=" in req.full_url:
+                raise urllib.error.HTTPError(req.full_url, 403, "Forbidden", {}, None)
+            rows = [
+                {"title": "[Mutual Heal] workflow run 42 failed after retry", "pull_request": {}},
+                {"title": "[Mutual Heal] workflow run 99 failed after retry"},
+            ]
+            return Resp(json.dumps(rows).encode())
+
+        client = heal.GitHub("test-token", opener=opener)
+        self.assertTrue(client.find_ticket("eve", "[Mutual Heal] workflow run 99 failed after retry"))
+        self.assertFalse(client.find_ticket("eve", "[Mutual Heal] workflow run 42 failed after retry"))
+        self.assertTrue(any("/issues?state=all&per_page=100&sort=created&direction=desc" in url for url in calls))
 
     def test_historical_pr_failures_are_not_retried(self):
         old_pr = {**run(77), "event": "pull_request", "head_branch": "main"}
