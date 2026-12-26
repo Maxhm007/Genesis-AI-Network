@@ -21,8 +21,8 @@ body:has(#view-overview:target) .nav a[data-view="overview"],body:has(#view-evol
 
 </style>
 <script src="./issue-solver.js" defer></script>
-</head>
-<body>
+<style id="genesis-skip-link-style">.skip-link{position:fixed;left:12px;top:8px;z-index:10000;padding:8px 12px;background:#15304a;color:#fff;outline:2px solid #55d9de;transform:translateY(-200%);}.skip-link:focus{transform:translateY(0);}</style></head>
+<body><a class="skip-link" href="#main-content">Skip to main content</a>
 <aside class="side">
   <div class="brand"><div class="logo"></div><div><b>Genesis</b><span>Command Center · Evidence v2</span></div></div>
   <div class="selector"><label>Selected Gene</label><select id="geneSelect"><option value="0">Gene 0 · Coordinator</option><option value="2">Gene 2 · Peer</option><option value="3">Gene 3 · Peer</option></select></div>
@@ -41,7 +41,7 @@ body:has(#view-overview:target) .nav a[data-view="overview"],body:has(#view-evol
 </aside>
 <div class="main">
 <header class="top"><div class="title"><h1 id="pageTitle">Overview</h1><p id="pageSub">Measured Genesis autonomy and capability status</p></div><div style="display:flex;align-items:center;gap:10px"><div id="updated" class="updated">Loading…</div><button class="refresh" onclick="loadAll()">Refresh</button></div></header>
-<main class="content">
+<main id="main-content" tabindex="-1" class="content">
 <section class="view active" id="view-overview">
   <div class="hero"><div><h2 id="heroTitle">Loading Genesis…</h2><p id="heroText">Reading the latest authenticated evidence.</p></div><div class="heroNum"><span id="heroAuto">—</span><small>Verified autonomous promotions</small></div></div>
   <div class="grid">
