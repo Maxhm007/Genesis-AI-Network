@@ -1,8 +1,8 @@
 {
-  "version": 6,
+  "version": 7,
   "brain": "Genesis",
   "owner_entrypoint": "nexus",
-  "autonomous_assignment_log_issue": 1284,
+  "autonomous_assignment_log_issue": 2156,
   "workspaces": {
     "nexus": 1419,
     "atlas": 1001,
@@ -15,7 +15,8 @@
     1000,
     1002,
     1003,
-    1005
+    1005,
+    1284
   ],
   "workflows": {
     "atlas": "genesis-teammate-atlas.yml",
