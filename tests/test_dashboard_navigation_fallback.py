@@ -249,3 +249,31 @@ def test_browser_back_to_unhashed_dashboard_restores_default_tab(tmp_path: Path)
         """
         completed = subprocess.run([node, "-e", program], input=script, text=True, capture_output=True)
         assert completed.returncode == 0, f"{page.name}: {completed.stderr}"
+
+
+def _assert_skip_link(html: str) -> None:
+    assert html.count('class="skip-link"') == 1
+    assert html.count('id="main-content"') == 1
+    assert '<body><a class="skip-link" href="#main-content">Skip to main content</a>' in html or (
+        '<body>\n<a class="skip-link" href="#main-content">Skip to main content</a>' in html
+    )
+    assert '<main id="main-content" tabindex="-1" class="content">' in html
+    assert '.skip-link:focus{transform:translateY(0);}' in html
+
+
+def test_keyboard_skip_link_is_present_in_artifact_and_survives_regeneration(tmp_path: Path):
+    source = Path(__file__).resolve().parents[1] / nav.DASHBOARD
+    original = source.read_text(encoding="utf-8")
+    _assert_skip_link(original)
+    page = tmp_path / "index.html"
+    # Reproduce older generated pages that missed the accessibility patch.
+    old = original.replace('<a class="skip-link" href="#main-content">Skip to main content</a>', '')
+    old = old.replace('<main id="main-content" tabindex="-1" class="content">', '<main class="content">')
+    import re
+    old = re.sub(r'<style id="genesis-skip-link-style">.*?</style>', '', old, count=1, flags=re.S)
+    page.write_text(old, encoding="utf-8")
+    nav.patch_navigation(page)
+    _assert_skip_link(page.read_text(encoding="utf-8"))
+    first = page.read_text(encoding="utf-8")
+    nav.patch_navigation(page)
+    assert page.read_text(encoding="utf-8") == first
