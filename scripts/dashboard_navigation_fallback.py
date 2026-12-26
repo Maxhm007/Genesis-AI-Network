@@ -87,6 +87,30 @@ def patch_navigation(path: Path = DASHBOARD) -> None:
     if count < 1 and 'genesis-no-js-navigation' not in html:
         raise RuntimeError("No dashboard navigation controls found for fallback conversion")
 
+    # Keep the keyboard landmark in the checked-in Pages artifact too. The
+    # earlier self-evaluation build may already have created the skip link.
+    if '<main class="content">' in html:
+        html = html.replace(
+            '<main class="content">',
+            '<main id="main-content" tabindex="-1" class="content">',
+            1,
+        )
+    if '<main id="main-content" tabindex="-1" class="content">' in html and 'class="skip-link"' not in html:
+        body_match = re.search(r'<body[^>]*>', html, re.I)
+        if body_match is None or '</head>' not in html:
+            raise RuntimeError("Dashboard skip link insertion markers not found")
+        skip_link = '<a class="skip-link" href="#main-content">Skip to main content</a>'
+        html = html[:body_match.end()] + skip_link + html[body_match.end():]
+        skip_style = (
+            '<style id="genesis-skip-link-style">'
+            '.skip-link{position:fixed;left:12px;top:8px;z-index:10000;padding:8px 12px;'
+            'background:#15304a;color:#fff;outline:2px solid #55d9de;'
+            'transform:translateY(-200%);}'
+            '.skip-link:focus{transform:translateY(0);}'
+            '</style>'
+        )
+        html = html.replace('</head>', skip_style + '</head>', 1)
+
     # Progressive enhancement must bind to either anchors or legacy buttons.
     html = html.replace("document.querySelectorAll('.nav button')", "document.querySelectorAll('.nav [data-view]')")
 
