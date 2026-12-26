@@ -30,7 +30,7 @@ concurrency:
 jobs:
   peer-vetted-healing:
     if: github.event_name != 'pull_request'
-    uses: Maxhm007/Eve/.github/workflows/peer-healing-engine.yml@9effb5b0f5df33191c1d4988b2715609cc540a46
+    uses: Maxhm007/Eve/.github/workflows/peer-healing-engine.yml@85d771be7d535b78376b4fef2cc2c7d89e9f443b
     with:
       identity: genesis
     secrets:
