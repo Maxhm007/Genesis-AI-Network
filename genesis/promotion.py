@@ -3,6 +3,7 @@ from __future__ import annotations
 import base64
 import json
 import subprocess
+import sys
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -148,7 +149,7 @@ class PromotionManager:
         self._git("checkout", "--detach", candidate_commit)
         try:
             test = subprocess.run(
-                ["python", "-m", "pytest", "-q"],
+                [sys.executable, "-m", "pytest", "-q"],
                 cwd=self.root,
                 text=True,
                 capture_output=True,

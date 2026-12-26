@@ -5,6 +5,7 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 
@@ -202,6 +203,7 @@ class SelfDevelopmentExecutor:
         branch = f"{branch_prefix}{candidate_id}"
         self.autonomy_proof.record(cycle_id=candidate_id, stage="discovery", actor=actor, outcome="started", details={"title": proposal.get("title"), "files": paths, "privileged": privileged})
         self.autonomy_proof.record(cycle_id=candidate_id, stage="design", actor=str(provenance.get("designer") or actor), outcome="ready", details={"base_sha": base_sha})
+        committed = False
         self._git("checkout", "-b", branch)
         try:
             for relative, content in files.items():
@@ -218,7 +220,8 @@ class SelfDevelopmentExecutor:
                 self._cleanup_new_paths(existed_before, allow_privileged=privileged)
                 raise RuntimeError("owner escalation required for high-risk self-development: " + "; ".join(decision.reasons))
 
-            test = subprocess.run([os.environ.get("PYTHON", "python"), "-m", "pytest", "-q"], cwd=self.root, text=True, capture_output=True, env=self._candidate_test_env())
+            python = os.environ.get("PYTHON") or sys.executable
+            test = subprocess.run([python, "-m", "pytest", "-q"], cwd=self.root, text=True, capture_output=True, env=self._candidate_test_env())
             self.autonomy_proof.record(cycle_id=candidate_id, stage="test", actor="genesis.selfdev", outcome="success" if test.returncode == 0 else "failed", details={"returncode": test.returncode})
             if test.returncode != 0:
                 self.autonomy_proof.record(cycle_id=candidate_id, stage="cycle_complete", actor=actor, outcome="failed", details={"reason": "tests_failed"})
@@ -234,6 +237,7 @@ class SelfDevelopmentExecutor:
                 return SelfDevResult(branch, candidate_id, True, False, tuple(), None, "no changes")
             message = f"Genesis self-development candidate: {proposal.get('title','bounded improvement')}"
             self._git("commit", "-m", message)
+            committed = True
             commit_sha = self._git("rev-parse", "HEAD").stdout.strip()
             self.autonomy_proof.record(cycle_id=candidate_id, stage="candidate_created", actor=actor, outcome="success", details={"branch": branch, "commit_sha": commit_sha})
             self.autonomy_proof.record(cycle_id=candidate_id, stage="cycle_complete", actor=actor, outcome="success", details={"candidate_created": True, "validation_pending": True})
@@ -242,3 +246,9 @@ class SelfDevelopmentExecutor:
             self._git("reset", "--hard", "HEAD", check=False)
             self._cleanup_new_paths(existed_before, allow_privileged=privileged)
             raise
+        finally:
+            # The caller inspects successful candidates in the current checkout.
+            # Release only the empty branch this attempt created at the base.
+            if not committed:
+                self._git("checkout", "main")
+                self._git("update-ref", "-d", f"refs/heads/{branch}", base_sha)
