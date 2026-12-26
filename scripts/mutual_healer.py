@@ -15,6 +15,7 @@ import argparse
 import json
 import os
 import re
+import urllib.error
 import urllib.parse
 import urllib.request
 from datetime import datetime, timedelta, timezone
@@ -25,8 +26,14 @@ REPOSITORIES = {
 }
 MAX_AGE_HOURS = 48
 MAX_RUNS = 30
-EXCLUDED_NAMES = {"Eve self-healing watchdog", "Genesis self-healing watchdog", "Eve independent peer research",
-                  "Genesis independent Eve peer research"}
+EXCLUDED_NAMES = {
+    "Eve self-healing watchdog",
+    "Genesis self-healing watchdog",
+    "Eve independent peer research",
+    "Genesis independent Eve peer research",
+    "Eve uses Genesis healing engine",
+    "Genesis uses Eve healing engine",
+}
 AGENT = "Reciprocal-Healer/1.0"
 LIMIT = 512_000
 
@@ -104,7 +111,22 @@ class GitHub:
         """Search all target issues (including closed), match exact title."""
         query = 'repo:{} is:issue in:title "{}"'.format(REPOSITORIES[target], exact_title)
         suffix = "/search/issues?q=" + urllib.parse.quote(query, safe="")
-        data = self.request("GET", target, suffix)
+        try:
+            data = self.request("GET", target, suffix)
+        except urllib.error.HTTPError as exc:
+            if exc.code != 403:
+                raise
+            # Fine-grained tokens or secondary rate limits can return 403 on
+            # /search/issues even when repo-scoped /issues reads succeed.
+            rows = self.request("GET", target, "/issues?state=all&per_page=100&sort=created&direction=desc")
+            if not isinstance(rows, list):
+                raise ValueError("Malformed issues list response: refusing duplicate ticket")
+            return any(
+                isinstance(row, dict)
+                and "pull_request" not in row
+                and row.get("title") == exact_title
+                for row in rows
+            )
         matches = data.get("items")
         if data.get("incomplete_results") or not isinstance(matches, list):
             raise ValueError("Incomplete issue search: refusing duplicate ticket")
