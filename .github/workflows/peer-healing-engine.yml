@@ -33,7 +33,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: Maxhm007/Genesis-AI-Network
-          ref: c8292b8ed2b53fce900100865cb6c885f055c4d8
+          ref: 2c70bd3a9bc54b490017871283ee3164ddb35260
           path: engine
           persist-credentials: false
       - uses: actions/setup-python@v5
