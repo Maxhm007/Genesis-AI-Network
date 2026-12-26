@@ -193,3 +193,25 @@ def test_watchdog_issue_describes_heartbeat_recovery_in_plain_language(monkeypat
     assert "- Restore the Agentic Lab recovery heartbeat." in headings
     assert not any(line.lstrip().startswith("queue.restore_") for line in headings)
     assert headings.count("### Objective") == 1
+
+
+def test_team_wake_skips_existing_active_run(monkeypatch):
+    calls = []
+    monkeypatch.setattr(module, "_api", lambda *args: {
+        "workflow_runs": [{"id": 42, "status": "queued", "event": "workflow_dispatch"}]
+    })
+    monkeypatch.setattr(module, "_run", lambda args: calls.append(args))
+    assert module._dispatch("owner/repo", module.WORKFLOW_FILES[module.TEAM_WORKFLOW]) is True
+    assert calls == []
+
+
+def test_team_wake_fails_closed_when_queue_unknown(monkeypatch):
+    calls = []
+
+    def unavailable(*args):
+        raise RuntimeError("queue unavailable")
+
+    monkeypatch.setattr(module, "_api", unavailable)
+    monkeypatch.setattr(module, "_run", lambda args: calls.append(args))
+    assert module._dispatch("owner/repo", module.WORKFLOW_FILES[module.TEAM_WORKFLOW]) is False
+    assert calls == []
