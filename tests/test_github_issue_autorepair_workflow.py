@@ -8,8 +8,11 @@ REPAIR_ENGINE = Path("scripts/github_issue_autorepair.py")
 
 def test_agentic_lab_is_single_recovery_scheduler() -> None:
     text = CONTROLLER.read_text(encoding="utf-8")
-    assert "|| 'genesis-agentic-lab-recovery'" in text
-    assert "github.event_name == 'pull_request' && format('genesis-agentic-lab-recovery-pr-{0}', github.event.pull_request.number)" in text
+    # Push also enters dispatch-agentic-pool, so it must not acquire a separate
+    # concurrency group and race a scheduled or manually dispatched controller.
+    assert "group: ${{ github.event_name == 'pull_request' && format('genesis-agentic-lab-recovery-pr-{0}', github.event.pull_request.number) || 'genesis-agentic-lab-recovery' }}" in text
+    assert "genesis-agentic-lab-recovery-validation" not in text
+    assert "if: github.event_name != 'pull_request'" in text
     assert "cancel-in-progress: false" in text
     assert "agentic_parallel_dispatch.py" in text
     assert "issues: write" in text

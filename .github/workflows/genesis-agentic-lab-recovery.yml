@@ -58,9 +58,10 @@ permissions:
   issues: write
 
 concurrency:
-  group: ${{ github.event_name == 'pull_request' && format('genesis-agentic-lab-recovery-pr-{0}', github.event.pull_request.number) || (github.event_name == 'push' && 'genesis-agentic-lab-recovery-validation' || 'genesis-agentic-lab-recovery') }}
-  # Runtime controller wakes stay serialized, while push validation uses a
-  # separate group so code validation cannot replace a pending controller run.
+  group: ${{ github.event_name == 'pull_request' && format('genesis-agentic-lab-recovery-pr-{0}', github.event.pull_request.number) || 'genesis-agentic-lab-recovery' }}
+  # Every non-PR event runs the same mutating dispatch controller. Serialize
+  # push, issue, schedule and manual wakes together; only read-only PR tests
+  # may run independently. Never cancel the active controller.
   cancel-in-progress: false
 
 env:
