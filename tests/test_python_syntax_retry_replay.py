@@ -20,12 +20,12 @@ from genesis.coding import CodingModule
             id="dashboard-pilot-884",
         ),
         pytest.param(
-            "scripts/agentic_lab_recovery_dispatch.py", 308, 309,
+            "scripts/agentic_lab_recovery_dispatch.py", 8, 9,
             "            for match in pattern.finditer(text):\n"
             "            number = int(match.group('number'))\n"
             "            number = int(match.group(1))\n"
             '            if number > 0 and number != int(issue.get("number") or 0):\n',
-            "match.group('number')", "308-312", "unexpected indent",
+            "match.group('number')", "8-12", "unexpected indent",
             id="automatic-779",
         ),
     ],
@@ -34,10 +34,14 @@ def test_final_python_syntax_retry_keeps_source_and_drops_rejected_code(
     tmp_path, monkeypatch, path, start, end, replacement, marker, expected_range, syntax_message
 ):
     root = Path(__file__).resolve().parents[1]
-    # Preserve the original line coordinates of the recorded pilot edit as
-    # dashboard code evolves; do not apply historical edits to new source.
-    captured_884 = root / "tests/fixtures/dashboard_artifact_retry_884.py.txt"
-    source_path = captured_884 if path == "scripts/validate_dashboard_artifact.py" else root / path
+    # Replay fixed source fixtures rather than applying historical edits to
+    # evolving production files. The 779 fixture isolates the original nested
+    # loop shape and uses coordinates relative to the captured function.
+    fixtures = {
+        "scripts/validate_dashboard_artifact.py": "dashboard_artifact_retry_884.py.txt",
+        "scripts/agentic_lab_recovery_dispatch.py": "agentic_recovery_retry_779.py.txt",
+    }
+    source_path = root / "tests/fixtures" / fixtures[path]
     source = source_path.read_text(encoding="utf-8")
     target = tmp_path / path
     target.parent.mkdir()

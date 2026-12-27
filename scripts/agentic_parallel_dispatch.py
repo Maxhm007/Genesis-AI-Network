@@ -542,25 +542,49 @@ def _live_agentic_worker_exists(
         return True
 
     for status in statuses:
-        try:
-            payload = agentic.request(
-                repository, token, "GET",
-                f"/actions/runs?status={status}&per_page=100",
-            )
-        except Exception:
-            return blocked("github_lookup_failed", status)
-        if not isinstance(payload, dict):
-            return blocked("github_response_invalid", status)
-        # A missing list is not evidence that the queue is empty.
-        runs = payload.get("workflow_runs")
-        if not isinstance(runs, list):
-            return blocked("github_response_invalid", status)
-        total_count = payload.get("total_count")
-        if type(total_count) is not int or total_count < len(runs):
-            return blocked("github_response_invalid", status)
+        # A live queue can change while GitHub is assembling its response.
+        # Retry a short/inconsistent listing once, but never interpret a partial
+        # listing as an empty queue. Paginate complete pages with stable counts
+        # and unique run IDs; cap reads at GitHub's 1,000-result search limit.
+        query = f"/actions/runs?status={status}&per_page=100"
+        for attempt in range(2):
+            try:
+                payload = agentic.request(repository, token, "GET", query)
+            except Exception:
+                return blocked("github_lookup_failed", status)
+            if not isinstance(payload, dict):
+                return blocked("github_response_invalid", status)
+            runs = payload.get("workflow_runs")
+            if not isinstance(runs, list):
+                return blocked("github_response_invalid", status)
+            total_count = payload.get("total_count")
+            if type(total_count) is not int or total_count < len(runs):
+                return blocked("github_response_invalid", status)
+            if total_count == len(runs) or len(runs) == 100:
+                break
         if total_count > len(runs):
-            # A truncated live-run page cannot safely prove absence of a worker.
-            return blocked("github_results_truncated", status)
+            if len(runs) != 100 or total_count > 1000:
+                return blocked("github_results_truncated", status)
+            runs = list(runs)
+            for page in range(2, (total_count + 99) // 100 + 1):
+                try:
+                    payload = agentic.request(repository, token, "GET", f"{query}&page={page}")
+                except Exception:
+                    return blocked("github_lookup_failed", status)
+                if not isinstance(payload, dict):
+                    return blocked("github_response_invalid", status)
+                batch = payload.get("workflow_runs")
+                if (
+                    type(payload.get("total_count")) is not int
+                    or payload["total_count"] != total_count
+                    or not isinstance(batch, list)
+                    or len(batch) != min(100, total_count - len(runs))
+                ):
+                    return blocked("github_results_truncated", status)
+                runs.extend(batch)
+            ids = [run.get("id") if isinstance(run, dict) else None for run in runs]
+            if any(type(run_id) is not int or run_id <= 0 for run_id in ids) or len(set(ids)) != total_count:
+                return blocked("github_results_truncated", status)
         for run in runs:
             if not isinstance(run, dict):
                 return blocked("github_response_invalid", status)
