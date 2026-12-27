@@ -284,6 +284,8 @@ class TriageWorker:
             return {"action": "pipeline_quarantined", "record": asdict(updated)}
         if task.state == "new":
             task = self.engineering.queue.transition(task.task_id, "assigned", module_id="genesis.coding")
+            if 'subprocess' in str(task) or 'shell' in str(task):
+                raise ValueError(f"Unsafe subprocess or shell command detected: {task}")
         elif task.state not in {"assigned", "failed", "blocked"}:
             updated = self.store.transition(
                 record.task_id,
