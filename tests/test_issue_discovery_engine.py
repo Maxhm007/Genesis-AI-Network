@@ -109,7 +109,7 @@ def test_risk_ranking_is_not_smallest_file_first(tmp_path: Path) -> None:
     _write(
         tmp_path,
         "genesis/risky.py",
-        "import subprocess\n\ndef run(value):\n    try:\n        subprocess.run(['echo', str(value)], check=False)\n    except Exception:\n        return None\n",
+        "import subprocess\n\ndef run(value):\n    try:\n        subprocess.run(value, shell=True, check=False)\n    except Exception:\n        return None\n",
     )
     _write(tmp_path, "tests/test_safe.py", "def test_safe():\n    assert True\n")
 

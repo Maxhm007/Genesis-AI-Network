@@ -905,3 +905,29 @@ def test_incomplete_architecture_route_cannot_starve_one_slot_lane(monkeypatch, 
     architecture["body"] += "<!-- genesis-architecture-plan:existing-plan -->\n"
     architecture["labels"].append({"name": "genesis-architecture-route"})
     assert module._lane_routable_issues("owner/repo", "token", all_open=issues) == [architecture]
+
+
+def test_transient_truncated_live_listing_is_rechecked(monkeypatch):
+    responses = iter([
+        {"total_count": 1, "workflow_runs": []},
+        {"total_count": 0, "workflow_runs": []},
+    ])
+    monkeypatch.setattr(module.agentic, "request", lambda *args: next(responses))
+    assert not module._live_agentic_worker_exists("o/r", "t", statuses=("queued",))
+
+
+@pytest.mark.parametrize("case,expected", [("unrelated", False), ("worker", True), ("duplicate", True), ("changed_count", True), ("short_page", True)])
+def test_paginated_live_listing_is_complete_before_clear(monkeypatch, case, expected):
+    def row(number, path="gene-pulse.yml"):
+        return {"id": number, "event": "workflow_dispatch", "path": f".github/workflows/{path}"}
+
+    def request(_repo, _token, _method, path):
+        if "page=2" not in path:
+            return {"total_count": 101, "workflow_runs": [row(n) for n in range(1, 101)]}
+        final = row(1 if case == "duplicate" else 101,
+                    "genesis-agentic-strategy-worker.yml" if case == "worker" else "gene-pulse.yml")
+        return {"total_count": 102 if case == "changed_count" else 101,
+                "workflow_runs": [] if case == "short_page" else [final]}
+
+    monkeypatch.setattr(module.agentic, "request", request)
+    assert module._live_agentic_worker_exists("o/r", "t", statuses=("queued",)) is expected
