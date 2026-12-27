@@ -254,8 +254,8 @@ def test_browser_back_to_unhashed_dashboard_restores_default_tab(tmp_path: Path)
 def _assert_skip_link(html: str) -> None:
     assert html.count('class="skip-link"') == 1
     assert html.count('id="main-content"') == 1
-    assert '<body><a class="skip-link" href="#main-content">Skip to main content</a>' in html or (
-        '<body>\n<a class="skip-link" href="#main-content">Skip to main content</a>' in html
+    assert '<body><!-- genesis-view-skip-links --><a class="skip-link" href="#main-content">Skip to main content</a>' in html or (
+        '<body>\n<!-- genesis-view-skip-links --><a class="skip-link" href="#main-content">Skip to main content</a>' in html
     )
     assert '<main id="main-content" tabindex="-1" class="content">' in html
     assert '.skip-link:focus{transform:translateY(0);}' in html
@@ -267,13 +267,39 @@ def test_keyboard_skip_link_is_present_in_artifact_and_survives_regeneration(tmp
     _assert_skip_link(original)
     page = tmp_path / "index.html"
     # Reproduce older generated pages that missed the accessibility patch.
-    old = original.replace('<a class="skip-link" href="#main-content">Skip to main content</a>', '')
-    old = old.replace('<main id="main-content" tabindex="-1" class="content">', '<main class="content">')
     import re
+    old = re.sub(r'<!-- genesis-view-skip-links -->.*?<!-- /genesis-view-skip-links -->', '', original, count=1, flags=re.S)
+    old = re.sub(r'(<section[^>]*\bid="view-[^"]+"[^>]*?) tabindex="-1"', r'\1', old)
+    old = old.replace('<main id="main-content" tabindex="-1" class="content">', '<main class="content">')
     old = re.sub(r'<style id="genesis-skip-link-style">.*?</style>', '', old, count=1, flags=re.S)
     page.write_text(old, encoding="utf-8")
     nav.patch_navigation(page)
     _assert_skip_link(page.read_text(encoding="utf-8"))
     first = page.read_text(encoding="utf-8")
+    nav.patch_navigation(page)
+    assert page.read_text(encoding="utf-8") == first
+
+
+def test_skip_links_preserve_fragment_selected_view_without_javascript(tmp_path: Path):
+    import re
+    page = tmp_path / "index.html"
+    # Exercise a generated page with the legacy generic skip link.
+    legacy = _page().replace('<body>', '<body><a class="skip-link" href="#main-content">Skip to main content</a>')
+    legacy = legacy.replace('<section class="view active"', '<main id="main-content" tabindex="-1" class="content"><section class="view active"', 1)
+    legacy = legacy.replace('<script>', '</main><script>', 1)
+    page.write_text(legacy, encoding="utf-8")
+    nav.patch_navigation(page)
+    html = page.read_text(encoding="utf-8")
+    # The only native skip link available for a targeted panel points back to
+    # that very panel, so activating it cannot replace the selected fragment.
+    assert '.skip-link-view{display:none}' in html
+    assert 'body:has(.view:target) .skip-link:not(.skip-link-view){display:none}' in html
+    for view in ('overview', 'issues', 'tasks'):
+        assert f'data-skip-view="{view}" href="#view-{view}"' in html
+        assert re.search(rf'<section[^>]*id="view-{view}"[^>]*tabindex="-1"', html)
+        assert f'body:has(#view-{view}:target) .skip-link-view[data-skip-view="{view}"]' in html
+    assert ']{display:block}' in html
+    assert html.count('id="genesis-skip-link-style"') == 1
+    first = html
     nav.patch_navigation(page)
     assert page.read_text(encoding="utf-8") == first
