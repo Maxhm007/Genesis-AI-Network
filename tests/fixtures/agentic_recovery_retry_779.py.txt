@@ -1,0 +1,13 @@
+def _capability_parent_numbers(issue: dict, comments: list[dict]) -> set[int]:
+    if CAPABILITY_WORK_PREFIX not in str(issue.get("body") or ""):
+        return set()
+    pattern = re.compile(r"genesis-capability-parent:(\d+)")
+    parents: set[int] = set()
+    corpus = [str(issue.get("body") or "")]
+    corpus.extend(str(row.get("body") or "") for row in comments)
+    for text in corpus:
+        for match in pattern.finditer(text):
+            number = int(match.group(1))
+            if number > 0 and number != int(issue.get("number") or 0):
+                parents.add(number)
+    return parents
