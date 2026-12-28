@@ -49,12 +49,20 @@ async function loadSelfImprovements(){
 
 async function fetchOpenIssues(){
   const all=[];
+  const seen=new Set();
   // Keep requests bounded, but never report a truncated page set as complete.
   for(let page=1;page<=10;page++){
     const response=await fetch(`${API}/issues?state=open&per_page=100&page=${page}`,{cache:'no-store'});
     if(!response.ok)throw new Error('issues '+response.status);
     const items=await response.json();
-    all.push(...items.filter(item=>!item.pull_request));
+    if(!Array.isArray(items))throw new Error('invalid issue page');
+    // A changing queue may shift page boundaries. Do not publish incomplete
+    // counts merely by dropping duplicates, including duplicated PR entries.
+    for(const item of items){
+      if(!item||!Number.isSafeInteger(item.number)||item.number<=0||seen.has(item.number))throw new Error('invalid or overlapping issue page');
+      seen.add(item.number);
+      if(!item.pull_request)all.push(item);
+    }
     if(items.length<100)return all;
   }
   throw new Error('issue pagination limit reached');
