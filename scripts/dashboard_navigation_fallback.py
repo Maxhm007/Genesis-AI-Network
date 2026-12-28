@@ -66,6 +66,67 @@ def _aria_current_script() -> str:
 </script>'''
 
 
+SKIP_VIEW_MARKER = "genesis-view-skip-links"
+DEFAULT_SKIP_LINK = '<a class="skip-link" href="#main-content">Skip to main content</a>'
+
+
+def _patch_skip_links(html: str, views: list[str]) -> str:
+    # Native fragment navigation must keep the same selected view when JS is
+    # unavailable. Only the link appropriate to the current hash is tabbable.
+    if '<main class="content">' in html:
+        html = html.replace('<main class="content">', '<main id="main-content" tabindex="-1" class="content">', 1)
+    if '<main id="main-content" tabindex="-1" class="content">' not in html:
+        return html
+
+    links = [DEFAULT_SKIP_LINK]
+    selectors = []
+    for view in dict.fromkeys(views):
+        target = re.compile(r'(<section\b[^>]*\bid="view-' + re.escape(view) + r'"[^>]*)(>)')
+        def focusable(match: re.Match[str]) -> str:
+            return match.group(0) if re.search(r'\btabindex=', match.group(1)) else match.group(1) + ' tabindex="-1">'
+        html, count = target.subn(focusable, html)
+        if count != 1:
+            raise RuntimeError(f"Expected one dashboard skip target for {view}")
+        links.append(f'<a class="skip-link skip-link-view" data-skip-view="{view}" href="#view-{view}">Skip to main content</a>')
+        selectors.append(f'body:has(#view-{view}:target) .skip-link-view[data-skip-view="{view}"]')
+
+    # Replace a legacy single link or our complete previous link group.
+    group = f'<!-- {SKIP_VIEW_MARKER} -->' + ''.join(links) + f'<!-- /{SKIP_VIEW_MARKER} -->'
+    pattern = rf'<!-- {SKIP_VIEW_MARKER} -->.*?<!-- /{SKIP_VIEW_MARKER} -->'
+    if SKIP_VIEW_MARKER in html:
+        html, count = re.subn(pattern, lambda _: group, html, flags=re.S)
+        if count != 1:
+            raise RuntimeError("Expected one dashboard skip link group")
+    elif DEFAULT_SKIP_LINK in html:
+        html = html.replace(DEFAULT_SKIP_LINK, group, 1)
+    else:
+        body_match = re.search(r'<body[^>]*>', html, re.I)
+        if body_match is None:
+            raise RuntimeError("Dashboard skip link insertion marker not found")
+        html = html[:body_match.end()] + group + html[body_match.end():]
+
+    style = (
+        '<style id="genesis-skip-link-style">'
+        '.skip-link{position:fixed;left:12px;top:8px;z-index:10000;padding:8px 12px;'
+        'background:#15304a;color:#fff;outline:2px solid #55d9de;'
+        'transform:translateY(-200%);}'
+        '.skip-link:focus{transform:translateY(0);}'
+        '.skip-link-view{display:none}'
+        'body:has(.view:target) .skip-link:not(.skip-link-view){display:none}'
+        + ','.join(selectors) + '{display:block}'
+        '</style>'
+    )
+    if 'id="genesis-skip-link-style"' in html:
+        html, count = re.subn(r'<style id="genesis-skip-link-style">.*?</style>', lambda _: style, html, flags=re.S)
+        if count != 1:
+            raise RuntimeError("Expected one dashboard skip link style")
+    else:
+        if '</head>' not in html:
+            raise RuntimeError("Dashboard skip link style insertion marker not found")
+        html = html.replace('</head>', style + '</head>', 1)
+    return html
+
+
 def patch_navigation(path: Path = DASHBOARD) -> None:
     if not path.is_file():
         raise RuntimeError(f"Dashboard not found: {path}")
@@ -108,6 +169,8 @@ def patch_navigation(path: Path = DASHBOARD) -> None:
         if not re.fullmatch(r"[A-Za-z0-9_-]+", view):
             raise RuntimeError(f"Unsafe dashboard navigation view: {view}")
         views.append(view)
+
+    html = _patch_skip_links(html, views)
 
     if "genesis-no-js-navigation" not in html:
         if "</style>" not in html:
