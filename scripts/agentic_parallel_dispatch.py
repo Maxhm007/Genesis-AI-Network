@@ -541,38 +541,37 @@ def _live_agentic_worker_exists(
                 diagnostic["run_id"] = run_id
         return True
 
-    for status in statuses:
+    def read_runs(query: str) -> tuple[list, str | None]:
         # A live queue can change while GitHub is assembling its response.
         # Retry a short/inconsistent listing once, but never interpret a partial
         # listing as an empty queue. Paginate complete pages with stable counts
         # and unique run IDs; cap reads at GitHub's 1,000-result search limit.
-        query = f"/actions/runs?status={status}&per_page=100"
         for attempt in range(2):
             try:
                 payload = agentic.request(repository, token, "GET", query)
             except Exception:
-                return blocked("github_lookup_failed", status)
+                return [], "github_lookup_failed"
             if not isinstance(payload, dict):
-                return blocked("github_response_invalid", status)
+                return [], "github_response_invalid"
             runs = payload.get("workflow_runs")
             if not isinstance(runs, list):
-                return blocked("github_response_invalid", status)
+                return [], "github_response_invalid"
             total_count = payload.get("total_count")
             if type(total_count) is not int or total_count < len(runs):
-                return blocked("github_response_invalid", status)
+                return [], "github_response_invalid"
             if total_count == len(runs) or len(runs) == 100:
                 break
         if total_count > len(runs):
             if len(runs) != 100 or total_count > 1000:
-                return blocked("github_results_truncated", status)
+                return runs, "github_results_truncated"
             runs = list(runs)
             for page in range(2, (total_count + 99) // 100 + 1):
                 try:
                     payload = agentic.request(repository, token, "GET", f"{query}&page={page}")
                 except Exception:
-                    return blocked("github_lookup_failed", status)
+                    return [], "github_lookup_failed"
                 if not isinstance(payload, dict):
-                    return blocked("github_response_invalid", status)
+                    return [], "github_response_invalid"
                 batch = payload.get("workflow_runs")
                 if (
                     type(payload.get("total_count")) is not int
@@ -580,11 +579,44 @@ def _live_agentic_worker_exists(
                     or not isinstance(batch, list)
                     or len(batch) != min(100, total_count - len(runs))
                 ):
-                    return blocked("github_results_truncated", status)
+                    return runs, "github_results_truncated"
                 runs.extend(batch)
             ids = [run.get("id") if isinstance(run, dict) else None for run in runs]
             if any(type(run_id) is not int or run_id <= 0 for run_id in ids) or len(set(ids)) != total_count:
-                return blocked("github_results_truncated", status)
+                return runs, "github_results_truncated"
+        return runs, None
+
+    solver_workflows = (
+        ("genesis-agentic-strategy-worker.yml", "Genesis Agentic Strategy Worker"),
+        ("genesis-deepseek-agentic-solver.yml", "Genesis DeepSeek Agentic Solver"),
+        ("genesis-bounded-repair-worker.yml", "Genesis Bounded Repair Worker"),
+    )
+    for status in statuses:
+        runs, reason = read_runs(f"/actions/runs?status={status}&per_page=100")
+        if reason == "github_results_truncated":
+            # Repository-wide search may be truncated by unrelated workflows.
+            # Obtain complete listings of every known solver before clearing.
+            # Keep partial positive evidence; never clear on a scoped error.
+            runs = list(runs)
+            for filename, workflow_name in solver_workflows:
+                scoped, scoped_reason = read_runs(
+                    f"/actions/workflows/{filename}/runs?status={status}&per_page=100"
+                )
+                if scoped_reason:
+                    return blocked(scoped_reason, status)
+                for row in scoped:
+                    if not isinstance(row, dict):
+                        return blocked("github_response_invalid", status)
+                    path = row.get("path")
+                    name = row.get("name")
+                    if (
+                        (isinstance(path, str) and path.split("@", 1)[0] != f".github/workflows/{filename}")
+                        or (not isinstance(path, str) and (path is not None or name != workflow_name))
+                    ):
+                        return blocked("github_response_invalid", status)
+                runs.extend(scoped)
+        elif reason:
+            return blocked(reason, status)
         for run in runs:
             if not isinstance(run, dict):
                 return blocked("github_response_invalid", status)
