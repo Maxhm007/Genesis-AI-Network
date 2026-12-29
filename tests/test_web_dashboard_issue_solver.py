@@ -46,6 +46,10 @@ const context = vm.createContext({
           ? [{name: 'genesis-needs-routing'}] : [],
       ...(page === 1 && offset === 0 ? {pull_request: {}} : {}),
     }));
+    if (scenario === 'duplicate-issue' && page === 4) issues[0].number = 100;
+    if (scenario === 'duplicate-pr' && page === 4) Object.assign(issues[0], {number: 1, pull_request: {}});
+    if (scenario === 'duplicate-within-page' && page === 4) issues.push({...issues[0]});
+    if (scenario === 'invalid-number' && page === 4) delete issues[0].number;
     return {ok: true, async json() { return issues; }};
   },
 });
@@ -70,7 +74,8 @@ const context = vm.createContext({
 """
 
 
-@pytest.mark.parametrize("scenario", ["complete", "bounded", "failure", "overlap"])
+@pytest.mark.parametrize("scenario", ["complete", "bounded", "failure", "overlap", "duplicate-issue", "duplicate-pr",
+                                      "duplicate-within-page", "invalid-number"])
 def test_issue_solver_does_not_publish_partial_counts(scenario):
     node = shutil.which("node")
     if node is None:
