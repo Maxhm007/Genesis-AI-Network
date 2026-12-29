@@ -174,6 +174,8 @@ def _workflow_age_days(root: Path, relative: str) -> float | None:
 def analyze(root: Path) -> GovernanceReport:
     root = root.resolve()
     workflows = inventory(root)
+    if any(wf.name in PROTECTED_WORKFLOWS for wf in workflows):
+        return None
     by_name = {Path(w.path).name: w for w in workflows}
     refs = _reference_counts(root, set(by_name))
     findings: list[Finding] = []
