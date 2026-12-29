@@ -931,3 +931,37 @@ def test_paginated_live_listing_is_complete_before_clear(monkeypatch, case, expe
 
     monkeypatch.setattr(module.agentic, "request", request)
     assert module._live_agentic_worker_exists("o/r", "t", statuses=("queued",)) is expected
+
+
+@pytest.mark.parametrize("scenario,expected", [
+    ("clear", False), ("scoped_worker", True), ("partial_worker", True),
+    ("scoped_truncated", True), ("scoped_error", True), ("wrong_scope", True),
+])
+def test_truncated_repository_queue_falls_back_to_all_solver_workflows(monkeypatch, scenario, expected):
+    files = ["genesis-agentic-strategy-worker.yml", "genesis-deepseek-agentic-solver.yml",
+             "genesis-bounded-repair-worker.yml"]
+    queried = set()
+
+    def row(filename):
+        return {"id": 42, "event": "workflow_dispatch", "path": f".github/workflows/{filename}"}
+
+    def request(_repo, _token, _method, path):
+        if path.startswith("/actions/runs?"):
+            return {"total_count": 250, "workflow_runs": [row(
+                files[0] if scenario == "partial_worker" else "gene-pulse.yml")]}
+        filename = path.split("/")[3]
+        queried.add(filename)
+        if filename == files[-1]:
+            if scenario == "scoped_worker":
+                return {"total_count": 1, "workflow_runs": [row(filename)]}
+            if scenario == "wrong_scope":
+                return {"total_count": 1, "workflow_runs": [row("gene-pulse.yml")]}
+            if scenario == "scoped_truncated":
+                return {"total_count": 2, "workflow_runs": []}
+            if scenario == "scoped_error":
+                raise RuntimeError("lookup unavailable")
+        return {"total_count": 0, "workflow_runs": []}
+
+    monkeypatch.setattr(module.agentic, "request", request)
+    assert module._live_agentic_worker_exists("o/r", "t", statuses=("queued",)) is expected
+    assert queried == set(files)

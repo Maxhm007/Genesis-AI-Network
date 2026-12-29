@@ -12,6 +12,16 @@ INSTALL_MARKER = "_genesis_compact_proposal_retry_installed"
 _ORIGINAL_REPAIR_PROMPT = CodingModule._repair_prompt
 
 
+def _is_json_failure(error: Exception) -> bool:
+    return any(fragment in str(error).lower() for fragment in (
+        "malformed json",
+        "did not return a complete json",
+        "expecting ',' delimiter",
+        "invalid control character",
+        "unterminated string",
+    ))
+
+
 def _compact_retry_feedback(module: CodingModule, raw: str, error: Exception) -> str:
     message = str(error).lower()
     if "byte limit" in message:
@@ -26,18 +36,11 @@ def _compact_retry_feedback(module: CodingModule, raw: str, error: Exception) ->
             "Do not truncate code mechanically, omit required executable bodies, introduce undefined names, "
             "or weaken verification. If the correct fix cannot fit, the provider must not invent a fake fix.\n"
         )
-    if any(fragment in message for fragment in (
-        "malformed json",
-        "did not return a complete json",
-        "expecting ',' delimiter",
-        "invalid control character",
-        "unterminated string",
-    )):
+    if _is_json_failure(error):
         return (
             "\nCOMPACT_JSON_RECOVERY: The previous response was not parseable JSON. "
             "Start with { and end with }; output ONE JSON object, no markdown code fence or prose. "
-            'Use only {"edits":[{"path":"<exact VALID_PATHS path>",'
-            '"start_line":<integer>,"end_line":<integer>,"new":"<JSON-escaped executable code>"}]}. '
+            "Use the edits array exactly as specified by OUTPUT_CONTRACT, including its required edit count. "
             "Use double quotes around keys and strings, escape embedded newlines as \\n and embedded "
             "double quotes as JSON escapes, and never use Python triple quotes outside a JSON string. "
             "Choose a short, syntactically complete edit grounded in NUMBERED_CONTEXT; "
@@ -56,11 +59,20 @@ def _repair_prompt_with_compact_feedback(
     edit_hint: tuple[str, int],
     require_regression_test: bool = False,
 ) -> str:
+    # Do not prime the next generation with the very malformed JSON it
+    # must replace. Keep source context, error details and the output contract.
+    previous = "" if _is_json_failure(error) else raw
     base = _ORIGINAL_REPAIR_PROMPT(
-        self, original_prompt, raw, error, attempt, allowed_paths, edit_hint,
+        self, original_prompt, previous, error, attempt, allowed_paths, edit_hint,
         require_regression_test=require_regression_test,
     )
-    return base + _compact_retry_feedback(self, raw, error)
+    feedback = _compact_retry_feedback(self, raw, error)
+    if _is_json_failure(error) and require_regression_test:
+        feedback += (
+            "The regression-test contract above still applies: include the required "
+            "second test edit in the same edits array.\n"
+        )
+    return base + feedback
 
 
 def install_compact_proposal_retry() -> None:
