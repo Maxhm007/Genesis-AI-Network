@@ -6,9 +6,10 @@
         android:allowBackup="false"
         android:label="Genesis AI"
         android:usesCleartextTraffic="false"
+        android:networkSecurityConfig="@xml/genesis_network_policy"
         android:theme="@style/AppTheme">
         <activity
-            android:name=".MainActivity"
+            android:name="org.genesisai.mobile.MainActivity"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
