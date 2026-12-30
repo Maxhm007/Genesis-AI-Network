@@ -1,5 +1,8 @@
 # Genesis AI Network — TODO
 
+- [ ] Verify live escalation, worker startup and post-promotion evidence for #353, #380, #382, #386, #401, #425, #501 and #511.
+- [ ] Obtain independent benchmark evidence for #362 and #376 before any performance claims.
+
 - [ ] Confirm Qwen3 single-line qualification and one-task advisory inference before completing activation.
 
 

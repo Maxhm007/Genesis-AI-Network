@@ -90,7 +90,18 @@ class TaskLifecycleReconciler:
             review = json.loads(path.read_text(encoding="utf-8"))
         except Exception:
             return False
-        return review.get("status") == "candidate_review"
+        if not isinstance(review, dict) or review.get("status") != "candidate_review":
+            return False
+        nested = review.get("task", {})
+        if not isinstance(nested, dict) or review.get("task_id", nested.get("task_id")) != task.task_id:
+            return False
+        try:
+            created = (self._parse_time(review["created_at"]) if "created_at" in review
+                       else datetime.fromtimestamp(path.stat().st_mtime, timezone.utc))
+            now = datetime.now(timezone.utc)
+            return now - timedelta(hours=self.STALE_REVIEW_HOURS) < created <= now
+        except (ValueError, TypeError, OSError, OverflowError):
+            return False
 
     def _reconcile_blocked(self) -> tuple[list[str], list[str]]:
         retried: list[str] = []

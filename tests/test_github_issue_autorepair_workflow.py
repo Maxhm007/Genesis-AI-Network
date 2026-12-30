@@ -90,3 +90,14 @@ def test_issue_closes_only_after_post_promotion_verification() -> None:
     close_at = text.index("genesis-issue-closure-manager.yml", verified_at)
 
     assert reset_at < final_tests_at < verified_at < close_at
+
+
+def test_both_selected_models_are_cached_before_inference():
+    for workflow, pair in (
+        (WORKER, '"$GENESIS_REPAIR_FALLBACK_MODEL" "$GENESIS_REPAIR_ESCALATION_MODEL"'),
+        (WORKER.with_name("genesis-agentic-strategy-worker.yml"), '"$primary_model" "$escalation_model"'),
+    ):
+        text = workflow.read_text(encoding="utf-8")
+        assert (text.index("uses: actions/cache") < text.index("timeout 600 python - " + pair)
+                < text.index("snapshot_download(model") < text.index("nohup python scripts/pulse_coding_provider.py"))
+        assert "scripts/local_reasoning_provider.py" not in text

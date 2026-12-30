@@ -3,6 +3,7 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass
 import json
 import math
+from itertools import islice
 from pathlib import Path
 from typing import Callable
 
@@ -555,11 +556,28 @@ register_capability(
 )
 
 
-def _learned_52e32275460f(items, limit: int = 32) -> tuple[str, ...]:
+def _task_paths(events, limit):
+    """Return ordered action labels and source positions, excluding raw payloads."""
+    paths = {}
+    for index, event in enumerate(islice(events, 256)):
+        if not isinstance(event, dict):
+            raise ValueError("expected a task event")
+        task, action = event.get("task"), event.get("action")
+        if not all(isinstance(x, str) and 0 < len(x) <= 64 and x.isidentifier()
+                   for x in (task, action)):
+            raise ValueError("expected symbolic task and action labels")
+        if task in paths or len(paths) < limit:
+            paths.setdefault(task, []).append((index, action))
+    return {task: tuple(path) for task, path in paths.items()}
+
+
+def _learned_52e32275460f(items=(), limit: int = 32, *, events=None):
     """Return bounded caller values explicitly grounded in verified lesson terms."""
     limit_i = int(limit)
     if limit_i < 1 or limit_i > 128:
         raise ValueError("lesson-grounding limit is out of bounds")
+    if events is not None:
+        return _task_paths(events, limit_i)
     terms = ('bounded', 'this', 'lesson', 'research-backed', 'from', 'inducing', 'task', 'models', 'computer-use', 'traces', 'naturalistic', 'passively', 'recorded', 'screenshots', 'mouse', 'keyboard')
     source = (items,) if isinstance(items, (str, bytes)) else items
     grounded: list[str] = []
@@ -870,11 +888,20 @@ register_capability(
 )
 
 
-def _learned_84ff2bdb67b0(items, limit: int = 32) -> tuple[str, ...]:
+def _learned_84ff2bdb67b0(items=(), limit: int = 32, *, n_ctx_train=None, n_streams=1, unified=False):
     """Return bounded caller values explicitly grounded in verified lesson terms."""
     limit_i = int(limit)
     if limit_i < 1 or limit_i > 128:
         raise ValueError("lesson-grounding limit is out of bounds")
+    if n_ctx_train is not None:
+        if (type(n_ctx_train) is not int or not 1 <= n_ctx_train <= 2**31 - 1
+                or type(n_streams) is not int or not 1 <= n_streams <= 1024
+                or type(unified) is not bool):
+            raise ValueError("invalid context configuration")
+        total = n_ctx_train if unified else n_ctx_train * n_streams
+        if total >= 2**31:
+            raise ValueError("context exceeds signed token capacity")
+        return {"target_tokens": total, "draft_tokens": total, "shared": unified}
     terms = ('bounded', 'this', 'lesson', 'research-backed', 'from', 'b10584', 'details', 'open', 'also', 'take', 'into', 'account', 'n_streams', 'server', 'make', 'draft')
     source = (items,) if isinstance(items, (str, bytes)) else items
     grounded: list[str] = []
@@ -2835,5 +2862,21 @@ register_capability(
     _learned_85ee71b19ede,
 )
 
+
+def _learned_f92ab6ae15c7(requested, available, fallback=None):
+    """Select a supported runtime device without probing hardware."""
+    devices = tuple(islice((available,) if isinstance(available, str) else available, 256))
+    for choice in (requested, fallback):
+        if choice is not None and choice in devices:
+            return choice
+    return devices[0] if devices else None
+
+
+register_capability(
+    "runtime_device_selection_f92ab6ae15c7",
+    "Prefer the requested available device, then a compatible fallback.",
+    "b10541 runtime device selection, candidate aa8350062abfd4ecbce5840ba5a9617038432c1d",
+    _learned_f92ab6ae15c7,
+)
 
 # GENESIS_LEARNED_CAPABILITY_INSERTION_POINT

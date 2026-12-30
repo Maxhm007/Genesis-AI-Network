@@ -292,7 +292,7 @@ jobs:
           path: |
             ~/.cache/huggingface
             ~/.cache/pip
-          key: genesis-agentic-open-model-${{ runner.os }}-py312-v2
+          key: genesis-agentic-open-model-${{ runner.os }}-py312-v3-${{ inputs.strategy == 'qwen3_fallback' && 'qwen3' || 'default' }}
           restore-keys: |
             genesis-agentic-open-model-${{ runner.os }}-py312-
 
@@ -317,6 +317,13 @@ jobs:
             escalation_model="$GENESIS_QWEN3_FALLBACK_MODEL"
             echo "Using isolated Qwen3 model for final Agentic fallback: $primary_model"
           fi
+          # Warm both selected models outside the inference request deadline.
+          timeout 600 python - "$primary_model" "$escalation_model" <<'PY'
+          import sys
+          from huggingface_hub import snapshot_download
+          for model in dict.fromkeys(sys.argv[1:]):
+              snapshot_download(model, allow_patterns=["*.json", "*.safetensors", "*.txt", "*.model"])
+          PY
           nohup python scripts/pulse_coding_provider.py \
             --model "$primary_model" \
             --escalation-model "$escalation_model" \
