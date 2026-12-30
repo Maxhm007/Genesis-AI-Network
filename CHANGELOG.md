@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.1.12 - 31-Dec-2026 - 12:52 AM - Explicit routing fixtures
+
+Test both provider switch and exhausted capability reroute after differing local and Linux decisions.
+
 ## v0.1.11 - 31-Dec-2026 - 12:50 AM - Stalled issue recovery
 
 Handle direct capability releases, retry stale reviews, prefetch both worker models, and add bounded device selection, stream sizing and symbolic task paths.
