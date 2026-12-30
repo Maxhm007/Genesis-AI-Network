@@ -278,6 +278,16 @@ const context = vm.createContext({
   vm.runInContext(script.slice(0, startup), context);
   const older = vm.runInContext('load()', context);
   await waiting;
+  if (scenario === 'slow-panel') {
+    // Let all unblocked responses render while one request is still pending.
+    await new Promise(resolve => setImmediate(resolve));
+    if (endpoint !== 'registry') assert.equal(element('#network').textContent, 1);
+    if (endpoint !== 'runs') assert.match(element('#runs').innerHTML, /Old run/);
+    if (endpoint !== 'pulse') assert.equal(element('#pulse').textContent, '!');
+    settle(response(endpoint, false));
+    await older;
+    return;
+  }
   newer = true;
   await vm.runInContext('load()', context);
   const before = JSON.stringify([...elements]);
@@ -289,7 +299,7 @@ const context = vm.createContext({
 
 
 @pytest.mark.parametrize("endpoint", ["registry", "runs", "pulse"])
-@pytest.mark.parametrize("scenario", ["older-success", "older-failure", "latest-failure"])
+@pytest.mark.parametrize("scenario", ["older-success", "older-failure", "latest-failure", "slow-panel"])
 def test_health_dashboard_ignores_out_of_order_refresh(endpoint, scenario):
     node = shutil.which("node")
     if node is None:
