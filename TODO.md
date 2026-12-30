@@ -15,6 +15,8 @@ This file is a **human-readable near-term backlog**. It is not the authority for
 
 ## Immediate priorities
 
+- [ ] Verify a real repeated main failure produces an independently tested Genesis repair PR and passes after review.
+
 - [ ] Resolve Issue `#867` against current `main` after deploying the capability-loop guard; require one terminal outcome and no repeated capability dependency for the same blocker class.
 
 - [ ] Benchmark optional Qwen3-4B-Instruct-2507 for compatibility, memory/latency and accepted repairs; retain existing active providers and routing until normal validation/trust evidence and explicit activation approval.

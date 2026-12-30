@@ -1,5 +1,9 @@
 # Genesis AI Network — Project Summary
 
+## Standalone operations
+
+The existing ten-minute Apps Script timer checks self-heal.yml and nexus-genesis-autonomy-watchdog.yml on Genesis main. Nexus supervises the development worker and Agentic Lab. Peer workflows and the alternating ledger are disabled. Local recovery uses the repository token. A successful watchdog run alone does not establish a repair.
+
 ## Mission and vision
 
 Genesis AI Network is an open-source scientific AI project. Its permanent mission is to advance the science of voluntary physical human immortality while preserving consent, autonomy, safety, dignity, privacy, and scientific integrity. This is a research goal, not a claim that immortality has been achieved. The [Genesis Constitution](GENESIS_CONSTITUTION.md) defines the permanent mission and safeguards.

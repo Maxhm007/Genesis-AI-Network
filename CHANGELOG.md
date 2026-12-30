@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.1.10 - 31-Dec-2026 - 12:40 AM - Standalone Genesis recovery
+
+- Redirected the existing external timer to Genesis and disabled five peer workflows. Route local worker failures to recovery and repeated failures to tested repair proposals.
+
+
 ## v0.1.9 - 29-Sep-2026 - 12:55 PM - Stop repeated capability-release loops
 
 - Added a durable parent-history guard keyed by capability blocker class.
