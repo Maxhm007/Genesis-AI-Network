@@ -246,6 +246,11 @@ def test_browser_back_to_unhashed_dashboard_restores_default_tab(tmp_path: Path)
         events.hashchange();
         assert.equal(visible, 'issues');
         assert.deepEqual(current(), ['issues']);
+        // Back to Overview's keyboard skip destination must also restore Overview.
+        location.hash = '#main-content';
+        events.hashchange();
+        assert.equal(visible, 'overview');
+        assert.deepEqual(current(), ['overview']);
         """
         completed = subprocess.run([node, "-e", program], input=script, text=True, capture_output=True)
         assert completed.returncode == 0, f"{page.name}: {completed.stderr}"
