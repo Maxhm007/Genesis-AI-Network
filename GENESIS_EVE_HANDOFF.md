@@ -1,3 +1,5 @@
+> Historical peer pilot. Genesis now operates independently. See PROJECT_SUMMARY.md for current scheduling. Do not restart peer turns.
+
 # Genesis + Eve — Portable Project Handoff and Operating Runbook
 
 > **Purpose:** Durable context for a new ChatGPT conversation, Codex Desktop session, Codex Cloud task, or a different computer. The repository and its current GitHub records are the source of truth. **Read this file first, then re-check live state before acting.**

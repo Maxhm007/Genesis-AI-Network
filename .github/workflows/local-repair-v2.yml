@@ -1,4 +1,4 @@
-name: Genesis accepts Eve-style tested repair proposals
+name: Genesis local tested repair proposals
 
 # Runs in the AFFECTED repository. The repair protocol is reciprocal,
 # but all GitHub reads/writes use the repository's own ephemeral GITHUB_TOKEN.
@@ -11,7 +11,8 @@ on:
   workflow_run:
     workflows:
       - 'Genesis Agentic Lab Recovery'
-      - 'Genesis verifies Eve code-repair engine'
+      - 'Genesis Agentic Strategy Worker'
+      - 'Genesis Teammate - Autonomous Development'
     types: [completed]
   # Verify the real read-only preparation job immediately after reviewed
   # deployment; never expose write tokens to an untrusted PR.
@@ -74,6 +75,7 @@ jobs:
           REPAIR_MODEL_NAME: ${{ vars.REPAIR_MODEL_NAME }}
           TRIGGERED_RUN_ID: ${{ github.event.workflow_run.id }}
         shell: bash
+        # Legacy protocol names the proposer eve. --local enforces Genesis as the sole target.
         run: python scripts/repair_v2.py --local prepare --identity eve --out candidate --run-id "${TRIGGERED_RUN_ID:-0}"
       - name: Check whether candidate was justified
         id: ready
