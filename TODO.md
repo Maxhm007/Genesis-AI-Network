@@ -1,5 +1,7 @@
 # Genesis AI Network — TODO
 
+- [ ] Track removal of the parallel dispatcher import-time mutation of shared strategies.
+
 - [ ] Confirm Linux regression and targeted repair checks on the revised routing fixture.
 
 - [ ] Verify live escalation, worker startup and post-promotion evidence for #353, #380, #382, #386, #401, #425, #501 and #511.

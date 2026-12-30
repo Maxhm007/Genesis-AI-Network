@@ -140,15 +140,7 @@ def test_capability_gap_creates_dependency_and_pauses_parent(monkeypatch):
     assert not any("genesis-agentic-strategy-worker.yml/dispatches" in path for _, path, _ in calls)
 
 
-@pytest.mark.parametrize("action", ["switch_lane", "capability"])
-def test_capability_issue_switches_provider_before_autonomous_reroute(monkeypatch, action):
-    from genesis.anti_stuck import AntiStuckDecision
-
-    # Exercise both routing outcomes independently of the runtime policy budget.
-    monkeypatch.setattr(module, "anti_stuck_decision", lambda history: AntiStuckDecision(
-        action, "repair_failed_validation", provider="qwen3", gene="Gene 0",
-    ))
-    monkeypatch.setattr(module, "latest_result_status", lambda *args: "repair_failed_validation")
+def test_capability_issue_switches_provider_before_autonomous_reroute(monkeypatch):
     calls: list[tuple[str, str, dict | None]] = []
     issue = _issue(
         46,
@@ -158,7 +150,9 @@ def test_capability_issue_switches_provider_before_autonomous_reroute(monkeypatc
         ),
     )
     comments = []
-    for strategy in module.STRATEGIES:
+    # Parallel dispatch appends the fallback at import time. Explicitly
+    # exhaust it here even when this test runs without the parallel module.
+    for strategy in dict.fromkeys((*module.STRATEGIES, "qwen3_fallback")):
         comments.append({"body": f"<!-- genesis-agentic-strategy:{strategy} -->\nmethod"})
         comments.append({"body": f"<!-- genesis-agentic-strategy-result:{strategy} -->\nrepair status: `repair_failed_validation`"})
     monkeypatch.setattr(module, "open_agentic_issues", lambda repository, token: [issue])
@@ -179,12 +173,8 @@ def test_capability_issue_switches_provider_before_autonomous_reroute(monkeypatc
 
     result = module.reserve_and_dispatch("owner/repo", "token")
 
-    if action == "switch_lane":
-        assert result["status"] == "dispatched"
-        assert result["strategy"] == "qwen3_fallback"
-    else:
-        assert result["status"] == "reroute_capability"
-        assert result["reason"] == "repair_failed_validation"
+    assert result["status"] == "reroute_capability"
+    assert result["reason"] == "repair_failed_validation"
     assert not any(method == "POST" and path == "/issues" for method, path, _ in calls)
 
 

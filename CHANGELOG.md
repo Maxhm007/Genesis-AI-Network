@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.1.13 - 31-Dec-2026 - 12:54 AM - Reproduce parallel exhaustion
+
+Restore the original routing assertion and exercise the real policy with explicit Qwen3 history.
+
 ## v0.1.12 - 31-Dec-2026 - 12:52 AM - Explicit routing fixtures
 
 Test both provider switch and exhausted capability reroute after differing local and Linux decisions.
