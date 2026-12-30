@@ -417,6 +417,27 @@ def test_kernel_ready_issue_is_dispatchable(monkeypatch):
     assert [row["number"] for row in selected] == [1108]
 
 
+@pytest.mark.parametrize("task_type", [
+    "frontier_benchmark_measurement", "benchmark_measurement", "metric_measurement", "performance_indicator",
+])
+def test_measurement_cannot_take_a_parallel_repair_slot(monkeypatch, task_type):
+    labels = ("genesis-autonomous", "agentic-lab")
+    target = "- **Target:** `genesis/benchmark_execution.py`"
+    now = datetime.now(timezone.utc).isoformat()
+    measurement = _issue(376, now, labels=labels, body=f"- **Task type:** `{task_type}`\n{target}")
+    repair = _issue(900, now, labels=labels, body=f"- **Task type:** `benchmark_runner_integration`\n{target}")
+    for issue in (measurement, repair):
+        issue["updated_at"] = now
+    monkeypatch.setattr(module.policy, "_all_issue_comments", lambda *args: [])
+    monkeypatch.setattr(module.agentic, "safe_lane", lambda target: "generic")
+    monkeypatch.setattr(module.agentic_repair_probe, "should_skip_retry", lambda *args: False)
+    monkeypatch.setattr(module, "DEVELOPMENT_SLOTS", 1)
+
+    assert not module._lane_routable_issues("owner/repo", "token", all_open=[measurement])
+    selected = module._lane_routable_issues("owner/repo", "token", all_open=[measurement, repair])
+    assert selected == [repair]
+
+
 def test_kernel_excludes_validating_and_verified_from_fresh_dispatch(monkeypatch):
     validating = _issue(
         1110,

@@ -316,7 +316,9 @@ def _parallel_routable_issues(
     kernel_actions: dict[int, str] = {}
     now = datetime.now(timezone.utc)
     for issue in all_open:
-        if not policy._actionable(issue):
+        # This selector replaces open_agentic_issues during parallel recovery.
+        # Keep its exclusions before a measurement consumes a repair slot.
+        if not policy._actionable(issue) or not agentic.actionable_issue(issue):
             continue
         number = int(issue.get("number") or 0)
         kernel_decision = decide_issue(issue, now=now)
