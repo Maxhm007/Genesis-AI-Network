@@ -54,6 +54,11 @@ def _latest_workflow_run(repository: str, workflow_name: str) -> dict | None:
         raise ValueError(f"unknown workflow name: {workflow_name}")
     data = _api(repository, f"actions/workflows/{workflow_file}/runs?per_page=1")
     rows = data.get("workflow_runs", []) if isinstance(data, dict) else []
+    # An unrelated issue comment can start a run whose only job is skipped.
+    # It must not hide a failed or stale reconciliation from the watchdog.
+    if rows and rows[0].get("conclusion") == "skipped":
+        history = _api(repository, f"actions/workflows/{workflow_file}/runs?per_page=100")
+        rows = [run for run in history["workflow_runs"] if run.get("conclusion") != "skipped"]
     return rows[0] if rows else None
 
 
