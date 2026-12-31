@@ -145,7 +145,8 @@ try{const response=await fetch(RAW,{cache:'no-store',signal});if(!response.ok)th
 }
 function recentRunRow(run){
   // A green worker can mean retries were recorded, not that a fix was verified.
-  const worker=run.event==='workflow_dispatch'&&run.path==='.github/workflows/genesis-agentic-strategy-worker.yml';
+  const workflowPath=typeof run.path==='string'?run.path.split('@',1)[0]:'';
+  const worker=run.event==='workflow_dispatch'&&workflowPath==='.github/workflows/genesis-agentic-strategy-worker.yml';
   const title=esc(run.name);
   const link=worker&&Number.isSafeInteger(run.id)&&run.id>0
     ? `<a href="https://github.com/Maxhm007/Genesis-AI-Network/actions/runs/${run.id}">${title}</a>`

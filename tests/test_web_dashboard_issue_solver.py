@@ -198,6 +198,19 @@ const context = vm.createContext({
   assert.doesNotMatch(element('#runs').innerHTML, /class="ok"|>success</);
   assert.match(element('#runs').innerHTML, /Run finished · check repair result/);
   assert.ok(element('#runs').innerHTML.includes('href="https://github.com/Maxhm007/Genesis-AI-Network/actions/runs/52968712358"'));
+  const workerPath = workerRun.path;
+  workerRun.path = workerPath + '@refs/heads/main';
+  await vm.runInContext('load()', context);
+  assert.doesNotMatch(element('#runs').innerHTML, /class="ok"|>success</);
+  assert.match(element('#runs').innerHTML, /Run finished · check repair result/);
+  assert.match(element('#runs').innerHTML, /actions\/runs\/52968712358"/);
+  for (const path of [undefined, workerPath + '.other@refs/heads/main']) {
+    workerRun.path = path;
+    await vm.runInContext('load()', context);
+    assert.match(element('#runs').innerHTML, />success</);
+    assert.doesNotMatch(element('#runs').innerHTML, /href=/);
+  }
+  workerRun.path = workerPath;
   workerRun.event = 'push';
   await vm.runInContext('load()', context);
   assert.match(element('#runs').innerHTML, />success</);
