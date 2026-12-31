@@ -1034,3 +1034,12 @@ def test_failure_pause_is_temporary_and_requires_distinct_matching_runs():
         assert not module._repeat_failure_pause([a, other])
     reset = dict(b, body="<!-- genesis-anti-stuck-state:new -->")
     assert not module._repeat_failure_pause([a, reset, b])
+
+
+def test_same_failed_test_with_different_errors_resets_pause():
+    name = "FAILED tests/test_alpha.py::test_update - "
+    first = _retry_result(31, name + "NameError: counter\n1 failed in 0.31s")
+    changed = _retry_result(32, name + "AssertionError: 4 != 7\n1 failed in 0.31s")
+    repeated = _retry_result(33, name + "NameError: counter\n1 failed in 0.46s")
+    assert not module._repeat_failure_pause([first, changed])
+    assert module._repeat_failure_pause([first, repeated])

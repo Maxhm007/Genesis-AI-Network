@@ -220,3 +220,37 @@ def test_add_round_trips_nested_json_metadata(tmp_path: Path):
         metadata=metadata,
     )
     assert store.get(item.memory_id).metadata == metadata
+
+
+def test_recall_finds_old_lesson_beyond_recent_thousand(tmp_path: Path):
+    memory = GenesisMemory(tmp_path)
+    lesson = memory.remember_event(topic="syntax", content="malformed payload", source_ref="old", success=False)
+    with memory.store._connect() as db:
+        db.executemany(
+            """INSERT INTO genesis_memory
+               SELECT ?, 'semantic', 'noise', 'heartbeat', 'test', ?, confidence, importance,
+                      state, metadata_json, '2099-01-01T00:00:00+00:00', updated_at, NULL, 0
+               FROM genesis_memory WHERE memory_id = ?""",
+            [(str(i), str(i), lesson.memory_id) for i in range(1001)],
+        )
+    reopened = GenesisMemory(tmp_path)
+    assert [r["memory_id"] for r in reopened.recall("malformed")] == [lesson.memory_id]
+    assert reopened.store.retrieve("", memory_types={"episodic"})[0].memory_id == lesson.memory_id
+    assert len(reopened.recall("heartbeat", limit=999)) == 20
+    assert reopened.store.get(lesson.memory_id).access_count == 2
+    assert reopened.store.stats()["total"] == 1002
+
+
+def test_recall_verified_repair_by_provider_not_private_validation(tmp_path: Path):
+    memory = GenesisMemory(tmp_path)
+    repair = memory.remember_verified_repair(
+        issue_number=1, issue_title="Parser", target="parser.py", problem_class="bad_json",
+        root_cause="Truncated output", promoted_sha="abc123", candidate_sha="def456",
+        worker_run="run123", provider="solverxyz",
+    )
+    assert memory.recall("solverxyz")[0]["memory_id"] == repair.memory_id
+    memory.remember_verified_decision(
+        decision_id="fallback", topic="retry", rationale="use fallback",
+        source_ref="decision", evidence={"internal": "privatetag"},
+    )
+    assert memory.recall("privatetag") == []

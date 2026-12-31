@@ -181,6 +181,13 @@ def main() -> None:
         worker_run=args.worker_run,
         evidence_path=args.evidence_file,
     )
+    summary = os.environ.get("GITHUB_STEP_SUMMARY")
+    if summary and result.get("status") in {"recorded", "already_recorded"}:
+        try:
+            with Path(summary).open("a", encoding="utf-8") as output:
+                output.write(f"### Issue #{args.issue_number} · Verified fix · repair memory recorded\n")
+        except OSError:
+            print("Unable to append the verified repair summary")
     print(json.dumps(result, sort_keys=True))
 
 

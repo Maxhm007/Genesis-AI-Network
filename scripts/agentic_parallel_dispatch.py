@@ -108,8 +108,9 @@ def _repeat_failure_pause(comments: list[dict], *, now: datetime | None = None) 
         if not isinstance(detail, str) or not detail.strip():
             return False
         # Match the actual test or diagnostic, not a broad "retry" status.
-        tests = sorted(re.findall(r"^FAILED (\S+)", detail, re.MULTILINE))
-        signature = tuple(tests) if tests else " ".join(detail.split())
+        # Durations vary between runs, but a different error in the same
+        # test is a new signal. Keep all diagnostics and their values.
+        signature = re.sub(r" in \d+(?:\.\d+)?s$", "", detail.strip())
         if previous is not None:
             return previous == signature and run.group(1) != latest_run
         age = (current - _created_at(row)).total_seconds()
