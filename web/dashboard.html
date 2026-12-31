@@ -17,7 +17,11 @@ const API='https://api.github.com/repos/Maxhm007/Genesis-AI-Network';
 const RAW='https://raw.githubusercontent.com/Maxhm007/Genesis-AI-Network/main/GENE_REGISTRY.json';
 const LEARNED_RAW='https://raw.githubusercontent.com/Maxhm007/Genesis-AI-Network/main/genesis/learned_capabilities.py';
 const esc=value=>String(value??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
-const ago=s=>{const d=(Date.now()-new Date(s))/1000;if(d<60)return Math.max(0,Math.floor(d))+'s ago';if(d<3600)return Math.floor(d/60)+'m ago';if(d<86400)return Math.floor(d/3600)+'h ago';return Math.floor(d/86400)+'d ago'};
+const ago=s=>{
+  const time=typeof s==='string'?Date.parse(s):NaN;
+  if(!Number.isFinite(time))return 'time unavailable';
+  const d=(Date.now()-time)/1000;
+  if(d<60)return Math.max(0,Math.floor(d))+'s ago';if(d<3600)return Math.floor(d/60)+'m ago';if(d<86400)return Math.floor(d/3600)+'h ago';return Math.floor(d/86400)+'d ago'};
 function learnedCapabilityNames(source){return [...source.matchAll(/register_capability\(\s*['"]([^'"]+)['"]/g)].map(m=>m[1]);}
 function renderLearnedCapabilities(source){
   const names=learnedCapabilityNames(source);

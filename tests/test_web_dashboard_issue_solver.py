@@ -151,6 +151,8 @@ let recentFailed = false;
 let pulseFailed = false;
 let pulseConclusion = 'success';
 let pulseStatus = 'completed';
+let pulseTime = new Date(Date.now() - 2 * 86400000).toISOString();
+let recentTime = new Date().toISOString();
 const element = id => {
   if (!elements.has(id)) elements.set(id, {});
   return elements.get(id);
@@ -166,8 +168,8 @@ const context = vm.createContext({
       return registry
         ? {genes: [{display_identity: 'Gene 0', status: 'active', repository: 'example/genesis'}]}
         : {workflow_runs: empty ? [] : pulse
-            ? [{name: 'Gene Pulse', conclusion: pulseConclusion, status: pulseStatus, created_at: new Date(Date.now() - 2 * 86400000).toISOString()}]
-            : [{name: 'Genesis PR Baseline', conclusion: 'success', created_at: new Date().toISOString()}]};
+            ? [{name: 'Gene Pulse', conclusion: pulseConclusion, status: pulseStatus, created_at: pulseTime}]
+            : [{name: 'Genesis PR Baseline', conclusion: 'success', created_at: recentTime}]};
     }};
   },
 });
@@ -194,6 +196,17 @@ const context = vm.createContext({
   }
   pulseConclusion = 'success';
   pulseStatus = 'completed';
+  // Bad timestamps must not invent an age or hide a valid run result.
+  for (const stamp of [null, undefined, 'not-a-date', '']) {
+    pulseTime = recentTime = stamp;
+    await vm.runInContext('load()', context);
+    assert.equal(element('#pulseTime').textContent, 'success · time unavailable');
+    assert.match(element('#runs').innerHTML, /Genesis PR Baseline.*success.*time unavailable/);
+  }
+  pulseTime = recentTime = new Date(Date.now() - 3 * 3600000).toISOString();
+  await vm.runInContext('load()', context);
+  assert.equal(element('#pulseTime').textContent, 'success · 3h ago');
+  assert.match(element('#runs').innerHTML, /3h ago/);
   // Each metric stays accurate when only the other endpoint fails.
   recentFailed = true;
   await vm.runInContext('load()', context);
