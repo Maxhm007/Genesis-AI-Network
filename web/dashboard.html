@@ -67,7 +67,13 @@ async function fetchOpenIssues(){
     for(const item of items){
       if(!item||!Number.isSafeInteger(item.number)||item.number<=0||seen.has(item.number))throw new Error('invalid or overlapping issue page');
       seen.add(item.number);
-      if(!item.pull_request)all.push(item);
+      if(item.pull_request)continue;
+      // Missing label data is not evidence that the repair queue is idle.
+      if(!Array.isArray(item.labels)||!item.labels.every(label=>{
+        const name=typeof label==='string'?label:label?.name;
+        return typeof name==='string'&&name.trim().length>0;
+      }))throw new Error('invalid issue labels');
+      all.push(item);
     }
     if(items.length<100)return all;
   }
