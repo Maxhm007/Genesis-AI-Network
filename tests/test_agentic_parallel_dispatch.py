@@ -1043,3 +1043,21 @@ def test_same_failed_test_with_different_errors_resets_pause():
     repeated = _retry_result(33, name + "NameError: counter\n1 failed in 0.46s")
     assert not module._repeat_failure_pause([first, changed])
     assert module._repeat_failure_pause([first, repeated])
+
+
+@pytest.mark.parametrize("status,paused", [
+    ("repair_failed_validation", True),
+    ("repair_rejected_scope", False),
+    ("repair_rejected_test_only", False),
+    ("candidate_push_failed", False),
+])
+def test_inherited_memory_does_not_count_as_a_new_failure(status, paused):
+    def event(run, result):
+        row = _retry_result(run, "irrelevant")
+        prefix = row["body"].split("```json\n", 1)[0]
+        evidence = {"repair_status": result,
+                    "repair_memory": [{"outcome": "tests_failed", "validation": "FAILED tests/test_example.py::test_alpha"}]}
+        row["body"] = prefix + "```json\n" + json.dumps(evidence) + "\n```"
+        return row
+
+    assert module._repeat_failure_pause([event(45, "repair_failed_validation"), event(46, status)]) is paused

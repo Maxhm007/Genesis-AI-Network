@@ -102,8 +102,16 @@ def _repeat_failure_pause(comments: list[dict], *, now: datetime | None = None) 
             return False
         failure = result.get("provider_failure")
         if not isinstance(failure, dict):
+            # Scope/permission failures carry old repair memory unchanged.
+            # Only a failed validation run guarantees a new last record.
+            if result.get("repair_status") != "repair_failed_validation":
+                return False
             memory = result.get("repair_memory")
             failure = memory[-1] if isinstance(memory, list) and memory else None
+            if not isinstance(failure, dict) or failure.get("outcome") not in {
+                "tests_failed", "candidate_not_committed", "preflight_failed"
+            }:
+                return False
         detail = failure.get("validation") if isinstance(failure, dict) else None
         if not isinstance(detail, str) or not detail.strip():
             return False
