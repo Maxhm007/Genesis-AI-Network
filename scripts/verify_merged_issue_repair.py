@@ -8,12 +8,14 @@ inputs: only exact allowlisted source and regression-test paths are accepted.
 """
 
 import argparse
+import hashlib
 import json
 import os
 import re
 import urllib.request
 from pathlib import Path
 
+from genesis.comment_trust import is_automation_comment, trusted_comments
 from genesis.issue_target import extract_issue_target
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -25,10 +27,16 @@ DASHBOARD_REPAIR = (776, 1248, "f985c87e8725a1e5d099909f72bca32704a12bd5", "scri
 
 
 def validate_merged_repair(issue: dict, pr: dict, changed_files: list[dict], *, number: int, pr_number: int, sha: str) -> str:
+    if str(issue.get("state")) != "open":
+        raise ValueError("issue must be an open issue, not a PR")
+    return _validate_scope(issue, pr, changed_files, number=number, pr_number=pr_number, sha=sha)
+
+
+def _validate_scope(issue: dict, pr: dict, changed_files: list[dict], *, number: int, pr_number: int, sha: str) -> str:
     if not SHA_RE.fullmatch(sha) or number < 1 or pr_number < 1:
         raise ValueError("invalid issue, pull request or commit SHA")
-    if str(issue.get("state")) != "open" or "pull_request" in issue:
-        raise ValueError("issue must be an open issue, not a PR")
+    if "pull_request" in issue:
+        raise ValueError("issue must not be a PR")
     labels = {row.get("name") for row in issue.get("labels", []) if isinstance(row, dict)}
     if "genesis-owner-paused" in labels or "genesis-superseded" in labels:
         raise ValueError("owner-paused/superseded issues cannot be verified")
@@ -70,6 +78,34 @@ def _api(repository: str, token: str, method: str, path: str, body: dict | None 
     return json.loads(payload) if payload.strip() else {}
 
 
+def _check_legacy_certificate(comments: list[dict], number: int, pr_number: int, sha: str, target: str) -> None:
+    """Recognize a completed historical queue entry, never grant new verification."""
+    from scripts.issue_closure_manager import CERT_MARKER
+
+    history = trusted_comments(comments)
+    if len(history) < 2 or not all(is_automation_comment(row) for row in history[-2:]):
+        raise ValueError("missing trusted verification and closure certificate")
+    evidence, seal = (str(row.get("body") or "") for row in history[-2:])
+    prefix = (
+        f"{MARKER}{sha} -->\nGenesis verification evidence: independently validated merged PR #{pr_number} "
+        f"for issue #{number}. Promoted main SHA: `{sha}`. Verified target: `{target}`. "
+        "Target-specific regression tests and full repository validation passed after promotion"
+    )
+    if not evidence.startswith(prefix) or not seal.startswith(CERT_MARKER + "\n"):
+        raise ValueError("missing exact historical repair evidence")
+    cert = json.loads(seal.split("\n", 1)[1])
+    if not (
+        isinstance(cert, dict)
+        and cert.get("schema") == "genesis.issue-closure-certificate.v1"
+        and cert.get("issue") == number
+        and cert.get("verified") is True
+        and cert.get("closure_reason") == "verified_completion"
+        and cert.get("promoted_sha") == sha
+        and cert.get("evidence_digest") == hashlib.sha256(evidence.encode()).hexdigest()[:20]
+    ):
+        raise ValueError("mismatched closure certificate")
+
+
 def verify_one(repository: str, token: str, row: dict) -> dict:
     number, pr_number, sha = int(row["issue"]), int(row["pr"]), str(row["sha"])
     issue = _api(repository, token, "GET", f"/issues/{number}")
@@ -81,11 +117,21 @@ def verify_one(repository: str, token: str, row: dict) -> dict:
     changed = _api(repository, token, "GET", f"/pulls/{pr_number}/files?per_page=100")
     if not isinstance(changed, list) or len(changed) >= 100:
         raise ValueError("PR file count cannot be independently bounded")
-    target = validate_merged_repair(issue, pr, changed, number=number, pr_number=pr_number, sha=sha)
+    historical = issue.get("state") == "closed"
+    if historical:
+        if (issue.get("number") != number or pr.get("number") != pr_number
+                or issue.get("state_reason") != "completed" or "genesis-verified" not in labels):
+            raise ValueError("closed issue lacks verified completion")
+        target = _validate_scope(issue, pr, changed, number=number, pr_number=pr_number, sha=sha)
+    else:
+        target = validate_merged_repair(issue, pr, changed, number=number, pr_number=pr_number, sha=sha)
     marker = f"{MARKER}{sha} -->"
     comments = _api(repository, token, "GET", f"/issues/{number}/comments?per_page=100")
     if not isinstance(comments, list) or len(comments) >= 100:
         raise ValueError("issue comments cannot be independently bounded")
+    if historical:
+        _check_legacy_certificate(comments, number, pr_number, sha, target)
+        return {"issue": number, "status": "already_certified", "sha": sha}
     evidence = (
         f"{marker}\nGenesis verification evidence: independently validated merged PR #{pr_number} "
         f"for issue #{number}. Promoted main SHA: `{sha}`. Verified target: `{target}`. "
