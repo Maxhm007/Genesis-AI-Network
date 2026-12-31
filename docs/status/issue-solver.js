@@ -33,6 +33,11 @@
         seen.add(row.number);
         if (row.pull_request) continue;
         if (typeof row.title !== 'string' || !Array.isArray(row.labels)) throw new Error('Invalid issue');
+        // An unreadable label can hide an active repair; an empty list is valid.
+        for (const label of row.labels) {
+          const name = typeof label === 'string' ? label : label?.name;
+          if (typeof name !== 'string' || !name.trim()) throw new Error('Invalid issue label');
+        }
         issues.push(row);
       }
       if (rows.length < pageSize) return issues;
