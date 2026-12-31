@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+import heapq
 import hmac
 import json
 import math
@@ -358,28 +359,47 @@ class MemoryStore:
         query_tokens = _tokens(query)
         states = ["validated"] + (["candidate"] if include_candidates else [])
         placeholders = ",".join("?" for _ in states)
-        with self._connect() as db:
-            rows = db.execute(
-                f"SELECT * FROM genesis_memory WHERE state IN ({placeholders}) ORDER BY created_at DESC LIMIT 1000",
-                states,
-            ).fetchall()
+        where = f"state IN ({placeholders})"
+        params = list(states)
+        if memory_types:
+            types = sorted(MEMORY_TYPES.intersection(memory_types))
+            if not types:
+                return []
+            where += " AND memory_type IN (" + ",".join("?" for _ in types) + ")"
+            params.extend(types)
+
+        # Stream the eligible history; a recent-only window starves older lessons.
+        # Keep only the top k rows and decode full records only for the winners.
+        k = max(1, min(limit, 20))
         now = datetime.now(timezone.utc)
-        ranked: list[tuple[float, MemoryItem]] = []
-        for row in rows:
-            item = self._from_row(row)
-            if memory_types and item.memory_type not in memory_types:
-                continue
-            item_tokens = _tokens(item.topic + " " + item.content)
-            overlap = len(query_tokens & item_tokens) / max(1, len(query_tokens | item_tokens)) if query_tokens else 0.0
-            created = datetime.fromisoformat(item.created_at.replace("Z", "+00:00"))
-            age_days = max(0.0, (now - created.astimezone(timezone.utc)).total_seconds() / 86400.0)
-            recency = math.exp(-age_days / 365.0)
-            score = (0.55 * overlap) + (0.20 * item.confidence) + (0.15 * item.importance) + (0.10 * recency)
-            if query_tokens and overlap == 0:
-                continue
-            ranked.append((score, item))
-        ranked.sort(key=lambda pair: pair[0], reverse=True)
-        selected = [item for _, item in ranked[: max(1, min(limit, 20))]]
+        ranked: list[tuple[float, str, str, sqlite3.Row]] = []
+        with self._connect() as db:
+            for row in db.execute(f"SELECT * FROM genesis_memory WHERE {where}", params):
+                overlap = 0.0
+                if query_tokens:
+                    tokens = _tokens(row["topic"] + " " + row["content"])
+                    if (row["state"] == "validated" and row["memory_type"] == "repair"
+                            and row["source_type"] == "verified_github_repair"):
+                        # Only index public identifiers, not arbitrary validation evidence.
+                        metadata = json.loads(row["metadata_json"])
+                        for key in ("knowledge_key", "problem_class", "provider", "worker_run"):
+                            value = metadata.get(key)
+                            if isinstance(value, str):
+                                tokens.update(_tokens(value))
+                    hits = len(query_tokens & tokens)
+                    if not hits:
+                        continue
+                    overlap = hits / (len(query_tokens) + len(tokens) - hits)
+                created = datetime.fromisoformat(row["created_at"].replace("Z", "+00:00"))
+                age_days = max(0.0, (now - created.astimezone(timezone.utc)).total_seconds() / 86400.0)
+                recency = math.exp(-age_days / 365.0)
+                score = (0.55 * overlap) + (0.20 * row["confidence"]) + (0.15 * row["importance"]) + (0.10 * recency)
+                entry = (score, row["created_at"], row["memory_id"], row)
+                if len(ranked) < k:
+                    heapq.heappush(ranked, entry)
+                else:
+                    heapq.heappushpop(ranked, entry)
+        selected = [self._from_row(entry[-1]) for entry in sorted(ranked, reverse=True)]
         if selected:
             stamp = utc_now()
             with self._connect() as db:

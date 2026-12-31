@@ -663,6 +663,29 @@ def run(issue_number: int, repository: str, strategy: str) -> dict:
     return evidence
 
 
+def _report_outcome(issue_number: int, evidence: dict) -> None:
+    # A completed worker job does not imply that a patch was promoted.
+    status = evidence.get("status")
+    if status == "candidate_created":
+        label = "Awaiting independent validation"
+    elif status == "blocked":
+        label = "Blocked"
+    elif status == "completed" and evidence.get("reason") == "current_main_already_satisfies_issue":
+        label = "Already satisfied"
+    elif evidence.get("repair_status") == "repair_failed_validation":
+        label = "Tests failed" if evidence.get("validation_attempts_this_run", 1) else "Preflight failed"
+    else:
+        label = "No patch"
+    evidence["generation_outcome"] = label
+    summary = os.environ.get("GITHUB_STEP_SUMMARY")
+    if summary:
+        try:
+            with Path(summary).open("a", encoding="utf-8") as output:
+                output.write(f"### Issue #{issue_number} · Generation: {label}\n")
+        except OSError:
+            print("Unable to append the worker summary", file=sys.stderr)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Run one bounded Agentic Lab repair strategy")
     parser.add_argument("--issue-number", type=int, required=True)
@@ -671,7 +694,9 @@ def main() -> None:
     args = parser.parse_args()
     if not args.repository:
         raise SystemExit("repository is required")
-    print(json.dumps(run(args.issue_number, args.repository, args.strategy), indent=2, sort_keys=True))
+    result = run(args.issue_number, args.repository, args.strategy)
+    _report_outcome(args.issue_number, result)
+    print(json.dumps(result, indent=2, sort_keys=True))
 
 
 if __name__ == "__main__":
