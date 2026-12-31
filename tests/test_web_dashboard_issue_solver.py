@@ -301,11 +301,12 @@ const element = id => {
   if (!elements.has(id)) elements.set(id, {});
   return elements.get(id);
 };
-let settle, reached;
-const blocked = new Promise(resolve => { settle = resolve; });
+let settle, reached, abortRequest;
+const blocked = new Promise((resolve, reject) => { settle = resolve; abortRequest = reject; });
 const waiting = new Promise(resolve => { reached = resolve; });
 const failure = {ok: false, status: 403};
 let newer = false;
+let deadline, stalledSignal;
 const response = (kind, fresh) => ({
   ok: true, async json() {
     if (kind === 'registry') return {genes: Array.from({length: fresh ? 2 : 1}, () => ({
@@ -317,20 +318,54 @@ const response = (kind, fresh) => ({
 });
 const context = vm.createContext({
   document: {querySelector: element},
-  async fetch(url) {
+  AbortSignal: {timeout(ms) {
+    assert.ok(ms > 0 && ms < 60000);
+    deadline = new AbortController();
+    return deadline.signal;
+  }},
+  async fetch(url, options) {
     const kind = url.includes('GENE_REGISTRY.json') ? 'registry'
       : url.includes('/actions/workflows/gene-pulse.yml/runs?') ? 'pulse' : 'runs';
     if (!newer && kind === endpoint) {
+      if (scenario === 'timeout') {
+        stalledSignal = options?.signal;
+        stalledSignal?.addEventListener('abort', () => abortRequest(new Error('timeout')), {once: true});
+      }
       reached();
       return blocked;
     }
+    if (options?.signal?.aborted) throw new Error('expired signal');
     return newer && scenario === 'latest-failure' && kind === endpoint ? failure : response(kind, newer);
   }
 });
 (async () => {
   vm.runInContext(script.slice(0, startup), context);
+  if (scenario === 'timeout') {
+    newer = true;
+    await vm.runInContext('load()', context);
+    assert.equal(element('#pulse').textContent, '✓');
+    assert.match(element('#runs').innerHTML, /New run/);
+    assert.equal(element('#network').textContent, 2);
+    newer = false;
+  }
   const older = vm.runInContext('load()', context);
   await waiting;
+  if (scenario === 'timeout') {
+    assert.ok(stalledSignal, endpoint + ' can keep stale health data indefinitely');
+    assert.equal(stalledSignal, deadline.signal);
+    deadline.abort();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(element('#pulse').textContent, endpoint === 'pulse' ? '—' : '!');
+    assert.match(element('#runs').innerHTML, endpoint === 'runs' ? /unavailable/ : /Old run/);
+    assert.equal(element('#network').textContent, endpoint === 'registry' ? '—' : 1);
+    await older;
+    newer = true;
+    await vm.runInContext('load()', context);
+    assert.equal(element('#pulse').textContent, '✓');
+    assert.match(element('#runs').innerHTML, /New run/);
+    assert.equal(element('#network').textContent, 2);
+    return;
+  }
   if (scenario === 'slow-panel') {
     // Let all unblocked responses render while one request is still pending.
     await new Promise(resolve => setImmediate(resolve));
@@ -352,7 +387,7 @@ const context = vm.createContext({
 
 
 @pytest.mark.parametrize("endpoint", ["registry", "runs", "pulse"])
-@pytest.mark.parametrize("scenario", ["older-success", "older-failure", "latest-failure", "slow-panel"])
+@pytest.mark.parametrize("scenario", ["older-success", "older-failure", "latest-failure", "slow-panel", "timeout"])
 def test_health_dashboard_ignores_out_of_order_refresh(endpoint, scenario):
     node = shutil.which("node")
     if node is None:
