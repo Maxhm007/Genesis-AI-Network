@@ -61,6 +61,15 @@ const context = vm.createContext({
           ? [{name: 'genesis-needs-routing'}] : [],
       ...(page === 1 && offset === 0 ? {pull_request: {}} : {}),
     }));
+    if (scenario === 'exhausted') {
+      // A PR must not count. A retry can still carry the exhausted label.
+      if (page === 1) {
+        issues[0].labels = ['genesis-solver-exhausted'];
+        issues[1].labels = [{name: 'genesis-solver-exhausted'}];
+      }
+      if (page === 2) issues[0].labels = ['genesis-solver-exhausted'];
+      if (page === 4) issues[0].labels.push('genesis-solver-exhausted');
+    }
     if (scenario === 'concurrent' && page === 1) {
       for (const issue of issues.slice(0, 2)) issue.labels = ['genesis-repair-in-progress'];
       issues[1].title = 'First <repair>';
@@ -98,7 +107,11 @@ const context = vm.createContext({
   await vm.runInContext('loadIssueSolver()', context);
   const values = elementsWithCounts.map(key => elements.get(key).textContent);
   const current = elements.get('#currentRepair').innerHTML;
-  if (scenario === 'timeout') {
+  if (scenario === 'exhausted') {
+    assert.deepEqual(values, [300, 300, 1, 0, 297]);
+    assert.match(html, /id="solverExhausted"/);
+    assert.equal(elements.get('#solverExhausted').textContent, 3);
+  } else if (scenario === 'timeout') {
     assert.deepEqual(values, [300, 300, 1, 0, 299]);
     const previous = deadline;
     stalled = true;
@@ -163,7 +176,7 @@ const context = vm.createContext({
 @pytest.mark.parametrize("scenario", ["complete", "bounded", "failure", "overlap", "duplicate-issue", "duplicate-pr",
                                       "duplicate-within-page", "invalid-number", "concurrent", "timeout",
                                       "missing-labels", "malformed-label", "empty-labels",
-                                      "multiple-targets", "many-targets"])
+                                      "multiple-targets", "many-targets", "exhausted"])
 def test_issue_solver_does_not_publish_partial_counts(scenario):
     node = shutil.which("node")
     if node is None:
@@ -389,6 +402,7 @@ const context = vm.createContext({
   await older;
   const available = scenario !== 'latest-failure';
   assert.equal(elements.get('#solverActive').textContent, available ? 1 : '—');
+  assert.equal(elements.get('#solverExhausted').textContent, available ? 0 : '—');
   assert.equal(elements.get('#issues').textContent, available ? 1 : '—');
   assert.match(elements.get('#currentRepair').innerHTML, available ? /#7/ : /unavailable/i);
   assert.equal(elements.get('#repairStage').classList.has('live'), available);
