@@ -161,7 +161,7 @@ let pulseConclusion = 'success';
 let pulseStatus = 'completed';
 let pulseTime = new Date(Date.now() - 2 * 86400000).toISOString();
 let recentTime = new Date().toISOString();
-let workerRun;
+let workerRun, recentPage;
 const element = id => {
   if (!elements.has(id)) elements.set(id, {});
   return elements.get(id);
@@ -178,7 +178,7 @@ const context = vm.createContext({
         ? {genes: [{display_identity: 'Gene 0', status: 'active', repository: 'example/genesis'}]}
         : {workflow_runs: empty ? [] : pulse
             ? [{name: 'Gene Pulse', conclusion: pulseConclusion, status: pulseStatus, created_at: pulseTime}]
-            : [workerRun || {name: 'Genesis PR Baseline', conclusion: 'success', created_at: recentTime}]};
+            : recentPage || [workerRun || {name: 'Genesis PR Baseline', conclusion: 'success', created_at: recentTime}]};
     }};
   },
 });
@@ -220,6 +220,30 @@ const context = vm.createContext({
   await vm.runInContext('load()', context);
   assert.match(element('#runs').innerHTML, />failure</);
   assert.doesNotMatch(element('#runs').innerHTML, /href=/);
+  // Ten newer runs started before worker 52986446435 finished.
+  const busy = {name:'Issue #2163 — evidence_first', id:52986446435,
+                event:'workflow_dispatch', path:workerPath + '@refs/heads/main',
+                status:'in_progress', conclusion:null, created_at:recentTime};
+  const newer = Array.from({length:10}, (_, i) =>
+    ({name:'Run ' + i, status:'completed', conclusion:'success', created_at:recentTime}));
+  recentPage = [...newer, busy, {...busy, name:'Old worker', status:'completed', conclusion:'success'}];
+  await vm.runInContext('load()', context);
+  const crowded = element('#runs').innerHTML;
+  assert.match(crowded, /actions\/runs\/52986446435">Issue #2163/);
+  assert.match(crowded, /in_progress/);
+  assert.match(crowded, /Run 6/);
+  assert.doesNotMatch(crowded, /Run 7|Old worker/);
+  recentPage = [...newer, {...busy, status:'queued'}, {...busy, name:'Not a worker', event:'push'}];
+  await vm.runInContext('load()', context);
+  assert.match(element('#runs').innerHTML, /Issue #2163.*queued/);
+  assert.doesNotMatch(element('#runs').innerHTML, /Not a worker/);
+  recentPage = [busy, ...newer];
+  await vm.runInContext('load()', context);
+  assert.equal(element('#runs').innerHTML.match(/Issue #2163/g).length, 1);
+  recentPage = [...newer, {...busy, status:'completed', conclusion:'success'}];
+  await vm.runInContext('load()', context);
+  assert.doesNotMatch(element('#runs').innerHTML, /Issue #2163/);
+  recentPage = undefined;
   workerRun = undefined;
   // An unfinished run must not look identical to a failed or cancelled run.
   for (const [conclusion, status, symbol, label] of [
