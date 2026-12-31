@@ -69,6 +69,19 @@ const context = vm.createContext({
     if (scenario === 'concurrent' && page === 4) {
       issues[0].body = '- **Target:** `genesis/last.py`';
     }
+    if (scenario === 'multiple-targets' && page === 4) {
+      // #725 lists the original file and a different FIFO decomposition target.
+      issues[0].body = [
+        '- **Target:** `web/dashboard.html`',
+        '### Genesis FIFO decomposition',
+        '- **Target:** `genesis/pipeline_task_state_guard.py`',
+        '- **Target:** `web/dashboard.html`',
+      ].join('\n');
+    }
+    if (scenario === 'many-targets' && page === 4) {
+      issues[0].body = ['<one>.py', 'b&c.py', 'last.py', 'extra.py', 'final.py']
+        .map(path => '- **Target:** `' + path + '`').join('\n');
+    }
     if (scenario === 'duplicate-issue' && page === 4) issues[0].number = 100;
     if (scenario === 'duplicate-pr' && page === 4) Object.assign(issues[0], {number: 1, pull_request: {}});
     if (scenario === 'duplicate-within-page' && page === 4) issues.push({...issues[0]});
@@ -111,12 +124,25 @@ const context = vm.createContext({
     assert.deepEqual(values, [300, 300, 0, 0, 300]);
     assert.match(current, /idle \/ selecting/);
     assert.ok(!elements.get('#repairStage').classList.has('live'));
+  } else if (scenario === 'multiple-targets' || scenario === 'many-targets') {
+    assert.deepEqual(values, [300, 300, 1, 0, 299]);
+    assert.match(current, /Listed targets:/);
+    if (scenario === 'multiple-targets') {
+      assert.deepEqual([...current.matchAll(/<code>(.*?)<\/code>/g)].map(m => m[1]),
+        ['web/dashboard.html', 'genesis/pipeline_task_state_guard.py']);
+    } else {
+      assert.match(current, /&lt;one&gt;\.py/);
+      assert.match(current, /b&amp;c\.py/);
+      assert.match(current, /last\.py/);
+      assert.match(current, /2 more/);
+      assert.doesNotMatch(current, /<one>|extra\.py|final\.py/);
+    }
   } else if (scenario === 'concurrent') {
     assert.deepEqual(values, [300, 300, 2, 0, 298]);
     assert.deepEqual([...current.matchAll(/href="[^"]*\/issues\/(\d+)"/g)].map(m => m[1]), ['2', '301']);
     assert.match(current, /#2 — First &lt;repair&gt;/);
     assert.match(current, /#301 — Issue 301/);
-    assert.match(current, /genesis\/first\.py/);
+    assert.match(current, /Target: <code>genesis\/first\.py<\/code>/);
     assert.match(current, /genesis\/last\.py/);
     assert.ok(elements.get('#repairStage').classList.has('live'));
   } else if (scenario === 'complete' || scenario === 'overlap') {
@@ -136,7 +162,8 @@ const context = vm.createContext({
 
 @pytest.mark.parametrize("scenario", ["complete", "bounded", "failure", "overlap", "duplicate-issue", "duplicate-pr",
                                       "duplicate-within-page", "invalid-number", "concurrent", "timeout",
-                                      "missing-labels", "malformed-label", "empty-labels"])
+                                      "missing-labels", "malformed-label", "empty-labels",
+                                      "multiple-targets", "many-targets"])
 def test_issue_solver_does_not_publish_partial_counts(scenario):
     node = shutil.which("node")
     if node is None:

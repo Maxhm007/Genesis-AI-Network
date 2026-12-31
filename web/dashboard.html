@@ -81,7 +81,20 @@ async function fetchOpenIssues(){
   throw new Error('issue pagination limit reached');
 }
 const hasLabel=(issue,name)=>(issue.labels||[]).some(label=>(typeof label==='string'?label:label.name)===name);
-const issueTarget=issue=>{const match=String(issue?.body||'').match(/-\s+\*\*Target:\*\*\s+`([^`]+)`/);return match?match[1]:'';};
+function issueTargetSummary(issue){
+  // An issue can list both the original and FIFO targets. The issue body
+  // alone does not establish which file a worker is currently changing.
+  const paths=new Set();
+  const pattern=/^[ \t]*-[ \t]+\*\*Target:\*\*[ \t]+`([^`\r\n]+)`/gm;
+  for(const match of String(issue?.body||'').matchAll(pattern)){
+    const path=match[1].trim();
+    if(path)paths.add(path);
+  }
+  if(!paths.size)return '';
+  const shown=[...paths].slice(0,3).map(path=>`<code>${esc(path)}</code>`);
+  const more=paths.size-shown.length;
+  return (paths.size===1?'Target: ':'Listed targets: ')+shown.join(', ')+(more?` and ${more} more`:'')+' · ';
+}
 // A slow previous refresh must not replace newer counts or availability.
 let issueRefresh=0;
 async function loadIssueSolver(){
@@ -103,7 +116,7 @@ async function loadIssueSolver(){
     repairStage.classList.toggle('live',active.length>0);
     if(active.length){
       currentRepair.innerHTML=active.map(issue=>{
-        const target=issueTarget(issue);
+        const targets=issueTargetSummary(issue);
         return `<div class="current-repair-item">
           <div class="current-repair-head">
             <div><span class="label">Current bounded repair</span>
@@ -111,7 +124,7 @@ async function loadIssueSolver(){
             </div>
             <span class="state-chip live"><span class="statusdot"></span>repair in progress</span>
           </div>
-          <div class="current-repair-meta">${target?`Target: <code>${esc(target)}</code> · `:''}Only the verified repair worker may promote and close this issue.</div>
+          <div class="current-repair-meta">${targets}Only the verified repair worker may promote and close this issue.</div>
         </div>`;
       }).join('');
     }else{
