@@ -1231,6 +1231,33 @@ class CodingModule:
             return normalized
         return proposal
 
+    @staticmethod
+    def _original_statement_hint(proposal: dict, path: str, source: str) -> str:
+        """Give a retry the source span, never coordinates inferred from broken output."""
+        edits = proposal.get("edits")
+        if not isinstance(edits, list) or "files" in proposal or path.startswith("tests/"):
+            return ""
+        matching = [edit for edit in edits if isinstance(edit, dict) and edit.get("path") == path]
+        if len(matching) != 1:
+            return ""
+        edit = matching[0]
+        line = edit.get("start_line")
+        if type(line) is not int or line != edit.get("end_line"):
+            return ""
+        try:
+            tree = ast.parse(source)
+        except (SyntaxError, ValueError, RecursionError):
+            return ""
+        for node in ast.walk(tree):
+            if isinstance(node, (ast.Return, ast.Assign, ast.AnnAssign, ast.Expr)):
+                if node.end_lineno and node.lineno <= line <= node.end_lineno and node.lineno < node.end_lineno:
+                    return (
+                        f"ORIGINAL_STATEMENT: {path}:{node.lineno}-{node.end_lineno}\n"
+                        "This edit touches a multiline expression. Preserve its structure and change only "
+                        "the relevant implementation logic. Do not paste a test assertion into the expression.\n"
+                    )
+        return ""
+
     def validate_proposal(
         self, proposal: dict, provider_name: str, *, require_regression_test: bool = False
     ) -> CodingProposal:
@@ -1278,6 +1305,7 @@ class CodingModule:
                     )[:2000]
                     raise ValueError(
                         f"coding proposal creates invalid Python syntax in {path} at {location}: {exc.msg}\n"
+                        f"{self._original_statement_hint(proposal, path, current_files[path])}"
                         f"REJECTED_CANDIDATE_CONTEXT (diagnosis only):\n{excerpt}\n"
                         "Candidate line numbers may differ from repository lines. Apply corrections using "
                         "original NUMBERED_CONTEXT coordinates; preserve complete multiline expressions."
@@ -1353,9 +1381,11 @@ class CodingModule:
                     grounded_source_line = source_lines[preferred_line - 1]
             except OSError:
                 grounded_source_line = ""
+        invalid_json = isinstance(error, json.JSONDecodeError) or isinstance(error.__cause__, json.JSONDecodeError)
+        problem = "previous JSON was invalid" if invalid_json else "previous proposal failed validation"
         return (
             original_prompt
-            + "\nRETRY: previous JSON was invalid. Change strategy using ERROR and repository evidence; do not repeat the rejected edit.\n"
+            + f"\nRETRY: {problem}. Change strategy using ERROR and repository evidence; do not repeat the rejected edit.\n"
             + f"ERROR: {type(error).__name__}: {str(error)[:3000]}\n"
             + f"PREVIOUS: {previous}\n"
             + f"VALID_PATHS: {json.dumps(allowed_paths)}\n"
@@ -1365,7 +1395,7 @@ class CodingModule:
             + " For the fix edit, copy the path exactly from VALID_PATHS/NUMBERED_CONTEXT. Do not invent, summarize, rename, or substitute the path. "
             + "Choose line numbers exactly from NUMBERED_CONTEXT. Do not copy old source text unchanged; the only exception is keeping a sole block body statement that your new code is added beside. "
             + "For Python, prefer replacing one complete standalone statement; do not remove the only body of try/except/if/for/while/with/class/def blocks. "
-            + "If the defect is inside a Python expression, replace the entire GROUNDED_SOURCE_LINE statement and preserve required leading syntax such as return, raise, assert, or assignment. "
+            + "A line hint is not a statement boundary. Use the original source to preserve required syntax and surrounding multiline expressions. "
             + "If the selected line is the sole body statement, new must contain executable Python, not only whitespace or comments. To add code without removing lines, use insert_after_line. "
             + "No title, rationale, markdown, commentary, new implementation files, policy changes, test weakening, or protected paths.\n"
         )
