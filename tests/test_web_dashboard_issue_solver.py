@@ -205,7 +205,8 @@ const context = vm.createContext({
         ? {genes: [{display_identity: 'Gene 0', status: 'active', repository: 'example/genesis'}]}
         : {workflow_runs: empty ? [] : pulse
             ? [{name: 'Gene Pulse', conclusion: pulseConclusion, status: pulseStatus, created_at: pulseTime}]
-            : recentPage || [workerRun || {name: 'Genesis PR Baseline', conclusion: 'success', created_at: recentTime}]};
+            : recentPage?.slice(0, Number(new URL(url).searchParams.get('per_page') || 30))
+              || [workerRun || {name: 'Genesis PR Baseline', conclusion: 'success', created_at: recentTime}]};
     }};
   },
 });
@@ -270,6 +271,18 @@ const context = vm.createContext({
   recentPage = [...newer, {...busy, status:'completed', conclusion:'success'}];
   await vm.runInContext('load()', context);
   assert.doesNotMatch(element('#runs').innerHTML, /Issue #2163/);
+  // 18 newer runs started while worker 53011992082 was still running.
+  const burst = [...newer, ...newer.slice(0, 8)];
+  const repair = {...busy, name:'Issue #353 — dependency_diagnosis', id:53011992082};
+  recentPage = [...burst, repair];
+  await vm.runInContext('load()', context);
+  const activity = element('#runs').innerHTML;
+  assert.match(activity, /actions\/runs\/53011992082">Issue #353.*in_progress/);
+  assert.equal(activity.match(/class="row"/g).length, 8);
+  repair.status = 'completed';
+  repair.conclusion = 'success';
+  await vm.runInContext('load()', context);
+  assert.doesNotMatch(element('#runs').innerHTML, /Issue #353/);
   recentPage = undefined;
   workerRun = undefined;
   // An unfinished run must not look identical to a failed or cancelled run.
