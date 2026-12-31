@@ -52,6 +52,9 @@ const context = vm.createContext({
     }
     if (page === 2 && scenario === 'duplicate') rows[0].number = 100;
     if (page === 2 && scenario === 'idle') rows[0].labels = [];
+    if (page === 2 && scenario === 'missing-name') rows[0].labels = [{}];
+    if (page === 2 && scenario === 'null-label') rows[0].labels = [null];
+    if (page === 2 && scenario === 'blank-label') rows[0].labels.push('  ');
     return {ok: true, async json() {return rows;}};
   },
 });
@@ -88,7 +91,9 @@ def test_pages_issues_tab_includes_the_solver_asset():
     assert "exact fix is verified" in issues
 
 
-@pytest.mark.parametrize("scenario", ["complete", "idle", "rate-limit", "duplicate", "cap"])
+@pytest.mark.parametrize("scenario", [
+    "complete", "idle", "rate-limit", "duplicate", "cap", "missing-name", "null-label", "blank-label",
+])
 def test_pages_solver_displays_only_complete_github_results(scenario):
     node = shutil.which("node")
     if node is None:
