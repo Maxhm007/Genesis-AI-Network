@@ -37,7 +37,8 @@ let selfRefresh=0;
 async function loadSelfImprovements(){
   const refresh=++selfRefresh;
   try{
-    const response=await fetch(LEARNED_RAW,{cache:'no-store'});
+    const signal=globalThis.AbortSignal?.timeout?.(45000);
+    const response=await fetch(LEARNED_RAW,{cache:'no-store',signal});
     if(!response.ok)throw new Error('registry '+response.status);
     const source=await response.text();
     if(refresh!==selfRefresh)return;
