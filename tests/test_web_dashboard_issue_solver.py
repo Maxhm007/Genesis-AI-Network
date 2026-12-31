@@ -72,6 +72,9 @@ const context = vm.createContext({
     if (scenario === 'duplicate-issue' && page === 4) issues[0].number = 100;
     if (scenario === 'duplicate-pr' && page === 4) Object.assign(issues[0], {number: 1, pull_request: {}});
     if (scenario === 'duplicate-within-page' && page === 4) issues.push({...issues[0]});
+    if (scenario === 'missing-labels' && page === 4) delete issues[0].labels;
+    if (scenario === 'malformed-label' && page === 4) issues[0].labels = [{id: 1}];
+    if (scenario === 'empty-labels' && page === 4) issues[0].labels = [];
     if (scenario === 'invalid-number' && page === 4) delete issues[0].number;
     return {ok: true, async json() { return issues; }};
   },
@@ -104,6 +107,10 @@ const context = vm.createContext({
     await vm.runInContext('loadIssueSolver()', context);
     assert.equal(elements.get('#solverActive').textContent, 1);
     assert.ok(elements.get('#repairStage').classList.has('live'));
+  } else if (scenario === 'empty-labels') {
+    assert.deepEqual(values, [300, 300, 0, 0, 300]);
+    assert.match(current, /idle \/ selecting/);
+    assert.ok(!elements.get('#repairStage').classList.has('live'));
   } else if (scenario === 'concurrent') {
     assert.deepEqual(values, [300, 300, 2, 0, 298]);
     assert.deepEqual([...current.matchAll(/href="[^"]*\/issues\/(\d+)"/g)].map(m => m[1]), ['2', '301']);
@@ -128,7 +135,8 @@ const context = vm.createContext({
 
 
 @pytest.mark.parametrize("scenario", ["complete", "bounded", "failure", "overlap", "duplicate-issue", "duplicate-pr",
-                                      "duplicate-within-page", "invalid-number", "concurrent", "timeout"])
+                                      "duplicate-within-page", "invalid-number", "concurrent", "timeout",
+                                      "missing-labels", "malformed-label", "empty-labels"])
 def test_issue_solver_does_not_publish_partial_counts(scenario):
     node = shutil.which("node")
     if node is None:
