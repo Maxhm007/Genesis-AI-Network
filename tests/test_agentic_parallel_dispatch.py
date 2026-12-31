@@ -1009,12 +1009,18 @@ def test_identical_trusted_failures_yield_slot_to_another_issue(monkeypatch):
     monkeypatch.setattr(module.agentic_repair_probe, "should_skip_retry", lambda *a: False)
     monkeypatch.setattr(module, "DEVELOPMENT_SLOTS", 1)
     error = "uses undefined name `planner`"
-    history = [_retry_result(77, error, 50), _retry_result(78, error)]
+    token = module.agentic.recovery_material_state_token(rows[0], "genesis/x362.py", [])
+    state = {"user": {"login": "github-actions[bot]", "type": "Bot"},
+             "body": f"{module.agentic.STABLE_STATE_PREFIX}{token} -->"}
+    history = [state, _retry_result(77, error, 50), _retry_result(78, error)]
     selected = module._lane_routable_issues("owner/repo", "token", all_open=rows,
                                             comments_cache={362: history, 910: []})
     assert selected == [rows[1]]
     assert not module._lane_routable_issues("owner/repo", "token", all_open=rows[:1],
                                             comments_cache={362: history})
+    rows[0]["body"] += "\nUpdated requirements"
+    assert module._lane_routable_issues("owner/repo", "token", all_open=rows[:1],
+                                        comments_cache={362: history}) == rows[:1]
 
 
 def test_failure_pause_is_temporary_and_requires_distinct_matching_runs():

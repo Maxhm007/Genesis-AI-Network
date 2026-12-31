@@ -390,8 +390,13 @@ def _parallel_routable_issues(
             cooled_down.append(number)
             continue
         if _repeat_failure_pause(comments_by_issue[number], now=now):
-            repeated_failures.append(number)
-            continue
+            # The dispatcher writes a new epoch only after selection. Compare
+            # the recorded material base now, before excluding this issue.
+            history = [row for row in comments_by_issue[number] if is_automation_comment(row)]
+            recorded = agentic._latest_stable_base(history)
+            if recorded and recorded == agentic.recovery_material_state_token(issue, target, history):
+                repeated_failures.append(number)
+                continue
         eligible.append(issue)
 
     unlock_counts = _dependency_unlock_counts(all_open, comments_by_issue)
