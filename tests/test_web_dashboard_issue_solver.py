@@ -161,6 +161,7 @@ let pulseConclusion = 'success';
 let pulseStatus = 'completed';
 let pulseTime = new Date(Date.now() - 2 * 86400000).toISOString();
 let recentTime = new Date().toISOString();
+let workerRun;
 const element = id => {
   if (!elements.has(id)) elements.set(id, {});
   return elements.get(id);
@@ -177,7 +178,7 @@ const context = vm.createContext({
         ? {genes: [{display_identity: 'Gene 0', status: 'active', repository: 'example/genesis'}]}
         : {workflow_runs: empty ? [] : pulse
             ? [{name: 'Gene Pulse', conclusion: pulseConclusion, status: pulseStatus, created_at: pulseTime}]
-            : [{name: 'Genesis PR Baseline', conclusion: 'success', created_at: recentTime}]};
+            : [workerRun || {name: 'Genesis PR Baseline', conclusion: 'success', created_at: recentTime}]};
     }};
   },
 });
@@ -189,6 +190,24 @@ const context = vm.createContext({
   assert.equal(element('#pulse').textContent, '✓');
   assert.match(element('#pulseTime').textContent, /2d ago/);
   assert.match(element('#runs').innerHTML, /Genesis PR Baseline/);
+  // Run 52968712358 completed successfully but its proposed fixes failed tests.
+  workerRun = {name: 'Issue #383 — qwen3_fallback', id: 52968712358, event: 'workflow_dispatch',
+               path: '.github/workflows/genesis-agentic-strategy-worker.yml',
+               conclusion: 'success', status: 'completed', created_at: recentTime};
+  await vm.runInContext('load()', context);
+  assert.doesNotMatch(element('#runs').innerHTML, /class="ok"|>success</);
+  assert.match(element('#runs').innerHTML, /Run finished · check repair result/);
+  assert.ok(element('#runs').innerHTML.includes('href="https://github.com/Maxhm007/Genesis-AI-Network/actions/runs/52968712358"'));
+  workerRun.event = 'push';
+  await vm.runInContext('load()', context);
+  assert.match(element('#runs').innerHTML, />success</);
+  workerRun.event = 'workflow_dispatch';
+  workerRun.conclusion = 'failure';
+  workerRun.id = 'bad';
+  await vm.runInContext('load()', context);
+  assert.match(element('#runs').innerHTML, />failure</);
+  assert.doesNotMatch(element('#runs').innerHTML, /href=/);
+  workerRun = undefined;
   // An unfinished run must not look identical to a failed or cancelled run.
   for (const [conclusion, status, symbol, label] of [
     ['failure', 'completed', '!', 'failure'],
