@@ -417,6 +417,27 @@ def test_kernel_ready_issue_is_dispatchable(monkeypatch):
     assert [row["number"] for row in selected] == [1108]
 
 
+@pytest.mark.parametrize("task_type", [
+    "frontier_benchmark_measurement", "benchmark_measurement", "metric_measurement", "performance_indicator", "model_evaluation",
+])
+def test_measurement_cannot_take_a_parallel_repair_slot(monkeypatch, task_type):
+    labels = ("genesis-autonomous", "agentic-lab")
+    target = "- **Target:** `genesis/benchmark_execution.py`"
+    now = datetime.now(timezone.utc).isoformat()
+    measurement = _issue(376, now, labels=labels, body=f"- **Task type:** `{task_type}`\n{target}")
+    repair = _issue(900, now, labels=labels, body=f"- **Task type:** `benchmark_runner_integration`\n{target}")
+    for issue in (measurement, repair):
+        issue["updated_at"] = now
+    monkeypatch.setattr(module.policy, "_all_issue_comments", lambda *args: [])
+    monkeypatch.setattr(module.agentic, "safe_lane", lambda target: "generic")
+    monkeypatch.setattr(module.agentic_repair_probe, "should_skip_retry", lambda *args: False)
+    monkeypatch.setattr(module, "DEVELOPMENT_SLOTS", 1)
+
+    assert not module._lane_routable_issues("owner/repo", "token", all_open=[measurement])
+    selected = module._lane_routable_issues("owner/repo", "token", all_open=[measurement, repair])
+    assert selected == [repair]
+
+
 def test_kernel_excludes_validating_and_verified_from_fresh_dispatch(monkeypatch):
     validating = _issue(
         1110,
@@ -965,3 +986,78 @@ def test_truncated_repository_queue_falls_back_to_all_solver_workflows(monkeypat
     monkeypatch.setattr(module.agentic, "request", request)
     assert module._live_agentic_worker_exists("o/r", "t", statuses=("queued",)) is expected
     assert queried == set(files)
+
+
+def _retry_result(run, detail, minutes=1):
+    from datetime import timedelta
+
+    failure = {"provider_failure": {"validation": detail}}
+    return {"user": {"login": "github-actions[bot]", "type": "Bot"},
+            "created_at": (datetime.now(timezone.utc) - timedelta(minutes=minutes)).isoformat(),
+            "body": ("<!-- genesis-agentic-strategy-result:retry -->\n"
+                     f"Agentic Lab strategy did not produce a verified promotion. Worker run: {run}.\n"
+                     "<!-- genesis-agentic-failure-evidence -->\n```json\n" + json.dumps(failure) + "\n```")}
+
+
+def test_identical_trusted_failures_yield_slot_to_another_issue(monkeypatch):
+    now = datetime.now(timezone.utc).isoformat()
+    labels = ("genesis-autonomous", "agentic-lab")
+    rows = [_issue(n, now, labels=labels, body=f"- **Target:** `genesis/x{n}.py`") for n in (362, 910)]
+    for row in rows:
+        row["updated_at"] = now
+    monkeypatch.setattr(module.agentic, "safe_lane", lambda target: "generic")
+    monkeypatch.setattr(module.agentic_repair_probe, "should_skip_retry", lambda *a: False)
+    monkeypatch.setattr(module, "DEVELOPMENT_SLOTS", 1)
+    error = "uses undefined name `planner`"
+    token = module.agentic.recovery_material_state_token(rows[0], "genesis/x362.py", [])
+    state = {"user": {"login": "github-actions[bot]", "type": "Bot"},
+             "body": f"{module.agentic.STABLE_STATE_PREFIX}{token} -->"}
+    history = [state, _retry_result(77, error, 50), _retry_result(78, error)]
+    selected = module._lane_routable_issues("owner/repo", "token", all_open=rows,
+                                            comments_cache={362: history, 910: []})
+    assert selected == [rows[1]]
+    assert not module._lane_routable_issues("owner/repo", "token", all_open=rows[:1],
+                                            comments_cache={362: history})
+    rows[0]["body"] += "\nUpdated requirements"
+    assert module._lane_routable_issues("owner/repo", "token", all_open=rows[:1],
+                                        comments_cache={362: history}) == rows[:1]
+
+
+def test_failure_pause_is_temporary_and_requires_distinct_matching_runs():
+    a, b = _retry_result(7, "error A"), _retry_result(8, "error A")
+    assert module._repeat_failure_pause([a, b])
+    for other in (a, _retry_result(8, "error B"), _retry_result(8, "error A", 65),
+                  dict(b, user={"login": "outsider", "type": "User"}),
+                  dict(b, body="<!-- genesis-agentic-strategy-result:ok -->\nverified"),
+                  dict(b, body="<!-- genesis-anti-stuck-state:new -->"),
+                  dict(b, body="<!-- genesis-agentic-capability-release:1 -->")):
+        assert not module._repeat_failure_pause([a, other])
+    reset = dict(b, body="<!-- genesis-anti-stuck-state:new -->")
+    assert not module._repeat_failure_pause([a, reset, b])
+
+
+def test_same_failed_test_with_different_errors_resets_pause():
+    name = "FAILED tests/test_alpha.py::test_update - "
+    first = _retry_result(31, name + "NameError: counter\n1 failed in 0.31s")
+    changed = _retry_result(32, name + "AssertionError: 4 != 7\n1 failed in 0.31s")
+    repeated = _retry_result(33, name + "NameError: counter\n1 failed in 0.46s")
+    assert not module._repeat_failure_pause([first, changed])
+    assert module._repeat_failure_pause([first, repeated])
+
+
+@pytest.mark.parametrize("status,paused", [
+    ("repair_failed_validation", True),
+    ("repair_rejected_scope", False),
+    ("repair_rejected_test_only", False),
+    ("candidate_push_failed", False),
+])
+def test_inherited_memory_does_not_count_as_a_new_failure(status, paused):
+    def event(run, result):
+        row = _retry_result(run, "irrelevant")
+        prefix = row["body"].split("```json\n", 1)[0]
+        evidence = {"repair_status": result,
+                    "repair_memory": [{"outcome": "tests_failed", "validation": "FAILED tests/test_example.py::test_alpha"}]}
+        row["body"] = prefix + "```json\n" + json.dumps(evidence) + "\n```"
+        return row
+
+    assert module._repeat_failure_pause([event(45, "repair_failed_validation"), event(46, status)]) is paused
