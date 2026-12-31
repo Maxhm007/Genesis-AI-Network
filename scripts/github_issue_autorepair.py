@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 import base64
+import hashlib
 import json
 import os
 import re
@@ -12,7 +13,8 @@ import urllib.request
 from pathlib import Path
 
 from genesis.comment_trust import is_automation_comment
-from genesis.coding import CodingModule, CodingProposal
+from genesis.coding import CodingModule, CodingProposal, _code_sanity_problems
+from genesis.log_redaction import redact_secrets
 from genesis.github_issue_capability_builder import GitHubIssueLearnedCapabilityProvider, ArchitectureExpansionProvider
 from genesis.issue_solver import Diagnosis, RepairAttempt
 from genesis.providers import GenesisHTTPProvider, IntelligenceProvider
@@ -225,11 +227,11 @@ def _bounded_repair_memory(memory: list[dict] | None) -> list[dict]:
         rows.append(
             {
                 "attempt": int(raw.get("attempt") or 0),
-                "outcome": str(raw.get("outcome") or "")[:120],
-                "provider": str(raw.get("provider") or "")[:160],
-                "proposal_files": [str(path)[:300] for path in (raw.get("proposal_files") or [])[:6]],
-                "validation": str(raw.get("validation") or "")[-MAX_VALIDATION_MESSAGE_CHARS:],
-                "rejected_change": str(raw.get("rejected_change") or "")[:MAX_REJECTED_CHANGE_CHARS],
+                "outcome": redact_secrets(raw.get("outcome"))[:120],
+                "provider": redact_secrets(raw.get("provider"))[:160],
+                "proposal_files": [redact_secrets(path)[:300] for path in (raw.get("proposal_files") or [])[:6]],
+                "validation": redact_secrets(raw.get("validation"))[-MAX_VALIDATION_MESSAGE_CHARS:],
+                "rejected_change": redact_secrets(raw.get("rejected_change"))[:MAX_REJECTED_CHANGE_CHARS],
             }
         )
     return rows[-MAX_REPAIR_MEMORY_ITEMS:]
@@ -239,8 +241,37 @@ def _repair_memory_feedback(memory: list[dict] | None) -> str:
     rows = _bounded_repair_memory(memory)
     if not rows:
         return ""
-    text = json.dumps(rows[-3:], sort_keys=True, separators=(",", ":"))
-    return text[-MAX_REPAIR_MEMORY_CONTEXT_CHARS:]
+    # Keep three distinct errors, not a broken suffix of serialized JSON.
+    selected = []
+    seen = set()
+    for row in reversed(rows):
+        key = (row["outcome"], row["validation"])
+        if key in seen:
+            continue
+        seen.add(key)
+        detail = row["validation"]
+        lower = detail.lower()
+        if "malformed json" in lower:
+            row["hint"] = "Return strict JSON with escaped newlines and quotes."
+        elif "undefined name" in lower:
+            row["hint"] = "Use names defined in the target scope; check the original source."
+        elif "line edit range" in lower:
+            row["hint"] = "Use original numbered context, not line numbers from the last patch."
+        elif row["outcome"] == "tests_failed":
+            row["hint"] = "Preserve existing behavior and address the reported failing assertion."
+        selected.insert(0, row)
+        if len(selected) == 3:
+            break
+    for width in (1600, 700, 400, 160, 64, 32):
+        compact = [dict(row, validation=row["validation"][-width:],
+                        rejected_change=row["rejected_change"][:width // 2],
+                        proposal_files=[path[:width] for path in row["proposal_files"][:1]],
+                        provider=row["provider"][:width], outcome=row["outcome"][:width])
+                   for row in selected]
+        text = json.dumps(compact, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+        if len(text) <= MAX_REPAIR_MEMORY_CONTEXT_CHARS:
+            return text
+    return json.dumps([{"validation": selected[-1]["validation"][-100:]}])
 
 
 def _bounded_maintainer_repair_guidance(comments: list[dict] | None) -> str:
@@ -449,6 +480,7 @@ def solve_reported_issue(
     last_proposal: dict | None = None
     last_result = None
     validation_runs = 0
+    rejected: set[str] = set()
     for validation_attempt in range(1, MAX_VALIDATION_ATTEMPTS + 1):
         try:
             coding_proposal = propose_issue_repair(
@@ -465,8 +497,8 @@ def solve_reported_issue(
                 "outcome": "provider_timeout" if isinstance(exc, TimeoutError) else "provider_error",
                 "provider": getattr(provider, "name", None) or os.environ.get("GENESIS_PROVIDER_NAME", "genesis-github-issue-repair"),
                 "proposal_files": [],
-                "validation": f"{type(exc).__name__}: {exc}"[-MAX_VALIDATION_MESSAGE_CHARS:],
-                "rejected_change": str(getattr(exc, "rejected_change", "") or "")[:MAX_REJECTED_CHANGE_CHARS],
+                "validation": redact_secrets(f"{type(exc).__name__}: {exc}")[-MAX_VALIDATION_MESSAGE_CHARS:],
+                "rejected_change": redact_secrets(getattr(exc, "rejected_change", ""))[:MAX_REJECTED_CHANGE_CHARS],
             }
             memory.append(failure)
             memory[:] = _bounded_repair_memory(memory)
@@ -475,7 +507,7 @@ def solve_reported_issue(
                     {
                         "status": "github_issue_compact_coding_error",
                         "validation_attempt": validation_attempt,
-                        "error": f"{type(exc).__name__}: {exc}",
+                        "error": redact_secrets(f"{type(exc).__name__}: {exc}"),
                     }
                 ),
                 flush=True,
@@ -494,6 +526,29 @@ def solve_reported_issue(
         if not (changed & set(context_paths)):
             return RepairAttempt(diagnosis, proposal, None, "repair_rejected_test_only", validation_attempts=validation_runs)
 
+        # Never run the same failed patch twice in a single bounded attempt.
+        fingerprint = hashlib.sha256(json.dumps(proposal["files"], sort_keys=True).encode()).hexdigest()
+        try:
+            if fingerprint in rejected:
+                raise ValueError("Repeated rejected patch: change the approach, not the tests.")
+            for relative, source in proposal["files"].items():
+                if relative.endswith(".py"):
+                    compile(source, relative, "exec", dont_inherit=True)
+                    path = root / relative
+                    if relative in context_paths and path.is_file():
+                        errors = _code_sanity_problems(path.read_text(encoding="utf-8"), source)
+                        if errors:
+                            raise ValueError(f"{relative}: " + "; ".join(errors[:5]))
+        except (SyntaxError, ValueError, OverflowError, RecursionError) as exc:
+            memory.append({
+                "attempt": validation_attempt, "outcome": "preflight_failed",
+                "provider": coding_proposal.provider, "proposal_files": sorted(changed),
+                "validation": f"{type(exc).__name__}: {exc}",
+                "rejected_change": _proposal_change_excerpt(root, proposal["files"]),
+            })
+            memory[:] = _bounded_repair_memory(memory)
+            continue
+
         proposal["provenance"] = {
             "initiator": f"github.issue.{issue.get('number')}",
             "discovery": "genesis.github_issue_autorepair",
@@ -510,6 +565,7 @@ def solve_reported_issue(
         if result.tests_passed and result.committed:
             return RepairAttempt(diagnosis, proposal, result, "candidate_repaired", validation_attempts=validation_runs)
 
+        rejected.add(fingerprint)
         _record_failed_validation(
             memory,
             attempt=validation_attempt,
@@ -524,7 +580,7 @@ def solve_reported_issue(
                     "status": "github_issue_validation_feedback_retry",
                     "validation_attempt": validation_attempt,
                     "max_validation_attempts": MAX_VALIDATION_ATTEMPTS,
-                    "validation": str(result.message or "")[-500:],
+                    "validation": redact_secrets(result.message)[-500:],
                 }
             ),
             flush=True,
