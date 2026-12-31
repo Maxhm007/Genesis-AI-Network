@@ -24,7 +24,14 @@ const elements = new Map();
 const pages = [];
 const elementsWithCounts = ['#issues', '#solverOpen', '#solverActive', '#solverRouting', '#solverOther'];
 const scenario = process.argv[2];
+let deadline;
+let stalled = false;
 const context = vm.createContext({
+  AbortSignal: {timeout(ms) {
+    assert.ok(ms > 0 && ms < 60000);
+    deadline = new AbortController();
+    return deadline.signal;
+  }},
   document: {querySelector(id) {
     if (!elements.has(id)) elements.set(id, {classList: new Set()});
     const element = elements.get(id);
@@ -32,9 +39,17 @@ const context = vm.createContext({
     element.classList.toggle = function(name, on) { on ? this.add(name) : this.delete(name); };
     return element;
   }},
-  async fetch(url) {
+  async fetch(url, options) {
     const page = Number(new URL(url).searchParams.get('page'));
     pages.push(page);
+    if (stalled) {
+      if (deadline) assert.equal(options.signal, deadline.signal);
+      if (page === 2) {
+        return new Promise((resolve, reject) => {
+          options.signal?.addEventListener('abort', () => reject(new Error('deadline')), {once: true});
+        });
+      }
+    }
     if (scenario === 'failure' && page === 4) return {ok: false, status: 403};
     const issues = Array.from({length: page === 4 && scenario !== 'bounded' ? 1 : 100}, (_, offset) => ({
       number: (page - 1) * 100 + offset + 1,
@@ -67,7 +82,29 @@ const context = vm.createContext({
   await vm.runInContext('loadIssueSolver()', context);
   const values = elementsWithCounts.map(key => elements.get(key).textContent);
   const current = elements.get('#currentRepair').innerHTML;
-  if (scenario === 'concurrent') {
+  if (scenario === 'timeout') {
+    assert.deepEqual(values, [300, 300, 1, 0, 299]);
+    const previous = deadline;
+    stalled = true;
+    const pending = vm.runInContext('loadIssueSolver()', context);
+    const currentDeadline = deadline;
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(pages.slice(4), [1, 2]);
+    assert.ok(currentDeadline && currentDeadline !== previous,
+      'stalled page left live status ' + elements.get('#solverActive').textContent + ' without a deadline');
+    assert.equal(deadline, currentDeadline, 'later pages must not reset the timeout');
+    deadline.abort();
+    await Promise.race([pending, new Promise((_, reject) => {
+      setImmediate(() => reject(new Error('aborted refresh did not settle')));
+    })]);
+    for (const key of elementsWithCounts) assert.equal(elements.get(key).textContent, '—');
+    assert.match(elements.get('#currentRepair').innerHTML, /unavailable/i);
+    assert.ok(!elements.get('#repairStage').classList.has('live'));
+    stalled = false;
+    await vm.runInContext('loadIssueSolver()', context);
+    assert.equal(elements.get('#solverActive').textContent, 1);
+    assert.ok(elements.get('#repairStage').classList.has('live'));
+  } else if (scenario === 'concurrent') {
     assert.deepEqual(values, [300, 300, 2, 0, 298]);
     assert.deepEqual([...current.matchAll(/href="[^"]*\/issues\/(\d+)"/g)].map(m => m[1]), ['2', '301']);
     assert.match(current, /#2 — First &lt;repair&gt;/);
@@ -91,7 +128,7 @@ const context = vm.createContext({
 
 
 @pytest.mark.parametrize("scenario", ["complete", "bounded", "failure", "overlap", "duplicate-issue", "duplicate-pr",
-                                      "duplicate-within-page", "invalid-number", "concurrent"])
+                                      "duplicate-within-page", "invalid-number", "concurrent", "timeout"])
 def test_issue_solver_does_not_publish_partial_counts(scenario):
     node = shutil.which("node")
     if node is None:
