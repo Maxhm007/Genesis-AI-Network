@@ -46,6 +46,14 @@ const context = vm.createContext({
           ? [{name: 'genesis-needs-routing'}] : [],
       ...(page === 1 && offset === 0 ? {pull_request: {}} : {}),
     }));
+    if (scenario === 'concurrent' && page === 1) {
+      for (const issue of issues.slice(0, 2)) issue.labels = ['genesis-repair-in-progress'];
+      issues[1].title = 'First <repair>';
+      issues[1].body = '- **Target:** `genesis/first.py`';
+    }
+    if (scenario === 'concurrent' && page === 4) {
+      issues[0].body = '- **Target:** `genesis/last.py`';
+    }
     if (scenario === 'duplicate-issue' && page === 4) issues[0].number = 100;
     if (scenario === 'duplicate-pr' && page === 4) Object.assign(issues[0], {number: 1, pull_request: {}});
     if (scenario === 'duplicate-within-page' && page === 4) issues.push({...issues[0]});
@@ -59,7 +67,15 @@ const context = vm.createContext({
   await vm.runInContext('loadIssueSolver()', context);
   const values = elementsWithCounts.map(key => elements.get(key).textContent);
   const current = elements.get('#currentRepair').innerHTML;
-  if (scenario === 'complete' || scenario === 'overlap') {
+  if (scenario === 'concurrent') {
+    assert.deepEqual(values, [300, 300, 2, 0, 298]);
+    assert.deepEqual([...current.matchAll(/href="[^"]*\/issues\/(\d+)"/g)].map(m => m[1]), ['2', '301']);
+    assert.match(current, /#2 — First &lt;repair&gt;/);
+    assert.match(current, /#301 — Issue 301/);
+    assert.match(current, /genesis\/first\.py/);
+    assert.match(current, /genesis\/last\.py/);
+    assert.ok(elements.get('#repairStage').classList.has('live'));
+  } else if (scenario === 'complete' || scenario === 'overlap') {
     assert.deepEqual(pages, [1, 2, 3, 4]);
     assert.deepEqual(values, scenario === 'overlap' ? [300, 300, 1, 2, 298] : [300, 300, 1, 0, 299]);
     assert.match(current, /#301/);
@@ -75,7 +91,7 @@ const context = vm.createContext({
 
 
 @pytest.mark.parametrize("scenario", ["complete", "bounded", "failure", "overlap", "duplicate-issue", "duplicate-pr",
-                                      "duplicate-within-page", "invalid-number"])
+                                      "duplicate-within-page", "invalid-number", "concurrent"])
 def test_issue_solver_does_not_publish_partial_counts(scenario):
     node = shutil.which("node")
     if node is None:
