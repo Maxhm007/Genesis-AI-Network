@@ -57,15 +57,17 @@ def all_issues(repository: str, token: str) -> list[dict]:
     rows: list[dict] = []
     page = 1
     while True:
-        batch = request(repository, token, "GET", f"/issues?state=all&per_page=100&page={page}&sort=updated&direction=desc") or []
-        issues = [row for row in batch if isinstance(row, dict) and "pull_request" not in row]
+        batch = request(repository, token, "GET", f"/issues?state=all&per_page=100&page={page}&sort=created&direction=asc")
+        if not isinstance(batch, list) or any(not isinstance(row, dict) or not row.get("number") for row in batch):
+            raise RuntimeError("Invalid GitHub issue inventory; refusing to reconcile")
+        issues = [row for row in batch if "pull_request" not in row]
         rows.extend(issues)
         if len(batch) < 100:
             break
         page += 1
-        if page > 20:
-            break
-    return rows
+        if page > 50:
+            raise RuntimeError("GitHub issue inventory hit page cap; refusing to reconcile")
+    return sorted(rows, key=lambda row: row.get("updated_at") or "", reverse=True)
 
 
 def issue_comments(repository: str, token: str, number: int) -> list[dict]:

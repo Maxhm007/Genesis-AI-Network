@@ -2,7 +2,7 @@
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Genesis Monitor</title><style>
 :root{font-family:Inter,system-ui,sans-serif;color:#eef2ff;background:#070b14}*{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at top,#172554 0,#070b14 42%);min-height:100vh}.wrap{max-width:1180px;margin:auto;padding:28px}.hero,.card{background:rgba(15,23,42,.78);border:1px solid #26344f;border-radius:18px;box-shadow:0 20px 60px #0006}.hero{padding:28px;margin-bottom:18px}.eyebrow{color:#93c5fd;font-size:12px;letter-spacing:.18em;text-transform:uppercase}.hero h1{font-size:40px;margin:8px 0 6px}.hero p{color:#aebbd1;margin:0;max-width:760px}.unity{display:inline-block;margin-top:14px;padding:8px 12px;border-radius:999px;background:#172554;color:#bfdbfe}.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}.card{padding:18px}.metric{font-size:30px;font-weight:750;margin-top:6px}.label{color:#92a1b8;font-size:12px;text-transform:uppercase;letter-spacing:.08em}.wide{grid-column:span 2}.full{grid-column:1/-1}.genes{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:12px}.gene{padding:14px;border:1px solid #2a3958;border-radius:14px;background:#0b1220}.gene strong{display:block;font-size:18px}.gene small{color:#91a0b8}.pill{display:inline-block;margin-top:9px;padding:4px 8px;border-radius:999px;background:#123221;color:#86efac;font-size:11px}.row{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px solid #202c43}.row:last-child{border:0}.muted{color:#91a0b8}.ok{color:#86efac}.warn{color:#fde68a}a{color:#93c5fd;text-decoration:none}footer{color:#72819a;text-align:center;padding:24px}.statusdot{width:9px;height:9px;border-radius:50%;background:#22c55e;display:inline-block;margin-right:7px}
 .self-head{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;margin-bottom:14px}.self-head h2{font-size:24px;margin:4px 0 5px}.self-head p{margin:0;max-width:760px;color:#91a0b8}.self-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:14px 0}.self-stat{padding:12px 14px;background:#0b1220;border:1px solid #2a3958;border-radius:12px}.self-stat strong{display:block;font-size:22px;margin-top:3px}.improvements{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.improvement{padding:15px;border:1px solid #2a3958;border-radius:14px;background:#0b1220;min-width:0}.improvement-top{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}.improvement h3{font-size:16px;line-height:1.35;margin:0;overflow-wrap:anywhere}.badges{display:flex;gap:6px;flex-wrap:wrap;margin:11px 0 9px}.badge{display:inline-block;padding:4px 8px;border-radius:999px;font-size:10px;font-weight:700;letter-spacing:.04em;text-transform:uppercase}.badge.promoted{background:#123221;color:#86efac}.badge.self{background:#172554;color:#bfdbfe}.proof{font-size:12px;color:#91a0b8;display:flex;gap:8px;flex-wrap:wrap}.self-note{margin-top:12px;padding-top:12px;border-top:1px solid #202c43;color:#72819a;font-size:12px}.spinner{display:inline-block;width:10px;height:10px;border:2px solid #334155;border-top-color:#93c5fd;border-radius:50%;animation:spin .8s linear infinite;margin-right:7px}@keyframes spin{to{transform:rotate(360deg)}}
-.issue-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:14px 0}.issue-stat{padding:12px 14px;background:#0b1220;border:1px solid #2a3958;border-radius:12px}.issue-stat strong{display:block;font-size:22px;margin-top:3px}.pipeline{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:9px;margin-top:12px}.stage{position:relative;padding:13px 12px;background:#0b1220;border:1px solid #2a3958;border-radius:12px;min-height:112px}.stage strong{display:block;margin:7px 0 5px;font-size:14px}.stage small{display:block;color:#91a0b8;line-height:1.4}.stage-num{display:inline-flex;width:24px;height:24px;border-radius:999px;align-items:center;justify-content:center;background:#172554;color:#bfdbfe;font-size:11px;font-weight:800}.stage.live{border-color:#3b82f6;box-shadow:0 0 0 1px #3b82f633 inset}.stage.live .stage-num{background:#1d4ed8;color:#dbeafe}.current-repair{margin-top:12px;padding:14px;border:1px solid #2a3958;border-radius:14px;background:#09111e}.current-repair-head{display:flex;align-items:center;justify-content:space-between;gap:12px}.current-repair-title{margin-top:6px;font-weight:700;line-height:1.45;overflow-wrap:anywhere}.current-repair-meta{margin-top:7px;color:#91a0b8;font-size:12px}.state-chip{display:inline-flex;align-items:center;padding:5px 9px;border-radius:999px;background:#172554;color:#bfdbfe;font-size:11px;font-weight:700}.state-chip.live{background:#123221;color:#86efac}.issue-rule{margin-top:12px;padding-top:12px;border-top:1px solid #202c43;color:#72819a;font-size:12px;line-height:1.5}
+.issue-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:14px 0}.issue-stat{padding:12px 14px;background:#0b1220;border:1px solid #2a3958;border-radius:12px}.issue-stat strong{display:block;font-size:22px;margin-top:3px}.pipeline{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:9px;margin-top:12px}.stage{position:relative;padding:13px 12px;background:#0b1220;border:1px solid #2a3958;border-radius:12px;min-height:112px}.stage strong{display:block;margin:7px 0 5px;font-size:14px}.stage small{display:block;color:#91a0b8;line-height:1.4}.stage-num{display:inline-flex;width:24px;height:24px;border-radius:999px;align-items:center;justify-content:center;background:#172554;color:#bfdbfe;font-size:11px;font-weight:800}.stage.live{border-color:#3b82f6;box-shadow:0 0 0 1px #3b82f633 inset}.stage.live .stage-num{background:#1d4ed8;color:#dbeafe}.current-repair{margin-top:12px;padding:14px;border:1px solid #2a3958;border-radius:14px;background:#09111e}.current-repair-head{display:flex;align-items:center;justify-content:space-between;gap:12px}.current-repair-title{margin-top:6px;font-weight:700;line-height:1.45;overflow-wrap:anywhere}.current-repair-item+.current-repair-item{border-top:1px solid #2a3958;margin-top:12px;padding-top:12px}.current-repair-meta{overflow-wrap:anywhere;margin-top:7px;color:#91a0b8;font-size:12px}.state-chip{display:inline-flex;align-items:center;padding:5px 9px;border-radius:999px;background:#172554;color:#bfdbfe;font-size:11px;font-weight:700}.state-chip.live{background:#123221;color:#86efac}.issue-rule{margin-top:12px;padding-top:12px;border-top:1px solid #202c43;color:#72819a;font-size:12px;line-height:1.5}
 
 @media(max-width:980px){.pipeline{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:800px){.grid{grid-template-columns:1fr 1fr}.wide{grid-column:span 2}.genes{grid-template-columns:1fr}.hero h1{font-size:32px}.improvements{grid-template-columns:1fr}.self-head{display:block}.issue-stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
@@ -17,7 +17,11 @@ const API='https://api.github.com/repos/Maxhm007/Genesis-AI-Network';
 const RAW='https://raw.githubusercontent.com/Maxhm007/Genesis-AI-Network/main/GENE_REGISTRY.json';
 const LEARNED_RAW='https://raw.githubusercontent.com/Maxhm007/Genesis-AI-Network/main/genesis/learned_capabilities.py';
 const esc=value=>String(value??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
-const ago=s=>{const d=(Date.now()-new Date(s))/1000;if(d<60)return Math.max(0,Math.floor(d))+'s ago';if(d<3600)return Math.floor(d/60)+'m ago';if(d<86400)return Math.floor(d/3600)+'h ago';return Math.floor(d/86400)+'d ago'};
+const ago=s=>{
+  const time=typeof s==='string'?Date.parse(s):NaN;
+  if(!Number.isFinite(time))return 'time unavailable';
+  const d=(Date.now()-time)/1000;
+  if(d<60)return Math.max(0,Math.floor(d))+'s ago';if(d<3600)return Math.floor(d/60)+'m ago';if(d<86400)return Math.floor(d/3600)+'h ago';return Math.floor(d/86400)+'d ago'};
 function learnedCapabilityNames(source){return [...source.matchAll(/register_capability\(\s*['"]([^'"]+)['"]/g)].map(m=>m[1]);}
 function renderLearnedCapabilities(source){
   const names=learnedCapabilityNames(source);
@@ -33,7 +37,8 @@ let selfRefresh=0;
 async function loadSelfImprovements(){
   const refresh=++selfRefresh;
   try{
-    const response=await fetch(LEARNED_RAW,{cache:'no-store'});
+    const signal=globalThis.AbortSignal?.timeout?.(45000);
+    const response=await fetch(LEARNED_RAW,{cache:'no-store',signal});
     if(!response.ok)throw new Error('registry '+response.status);
     const source=await response.text();
     if(refresh!==selfRefresh)return;
@@ -50,9 +55,11 @@ async function loadSelfImprovements(){
 async function fetchOpenIssues(){
   const all=[];
   const seen=new Set();
+  // One deadline for the entire refresh, before the next minute tick.
+  const signal=globalThis.AbortSignal?.timeout?.(45000);
   // Keep requests bounded, but never report a truncated page set as complete.
   for(let page=1;page<=10;page++){
-    const response=await fetch(`${API}/issues?state=open&per_page=100&page=${page}`,{cache:'no-store'});
+    const response=await fetch(`${API}/issues?state=open&per_page=100&page=${page}`,{cache:'no-store',signal});
     if(!response.ok)throw new Error('issues '+response.status);
     const items=await response.json();
     if(!Array.isArray(items))throw new Error('invalid issue page');
@@ -61,7 +68,13 @@ async function fetchOpenIssues(){
     for(const item of items){
       if(!item||!Number.isSafeInteger(item.number)||item.number<=0||seen.has(item.number))throw new Error('invalid or overlapping issue page');
       seen.add(item.number);
-      if(!item.pull_request)all.push(item);
+      if(item.pull_request)continue;
+      // Missing label data is not evidence that the repair queue is idle.
+      if(!Array.isArray(item.labels)||!item.labels.every(label=>{
+        const name=typeof label==='string'?label:label?.name;
+        return typeof name==='string'&&name.trim().length>0;
+      }))throw new Error('invalid issue labels');
+      all.push(item);
     }
     if(items.length<100)return all;
   }
@@ -89,9 +102,18 @@ async function loadIssueSolver(){
     document.querySelector('#solverOther').textContent=other;
     repairStage.classList.toggle('live',active.length>0);
     if(active.length){
-      const issue=active[0];
-      const target=issueTarget(issue);
-      currentRepair.innerHTML=`<div class="current-repair-head"><div><span class="label">Current bounded repair</span><div class="current-repair-title"><a href="${esc(issue.html_url)}">#${esc(issue.number)} — ${esc(issue.title)}</a></div></div><span class="state-chip live"><span class="statusdot"></span>repair in progress</span></div><div class="current-repair-meta">${target?`Target: <code>${esc(target)}</code> · `:''}Only the verified repair worker may promote and close this issue.</div>`;
+      currentRepair.innerHTML=active.map(issue=>{
+        const target=issueTarget(issue);
+        return `<div class="current-repair-item">
+          <div class="current-repair-head">
+            <div><span class="label">Current bounded repair</span>
+              <div class="current-repair-title"><a href="${esc(issue.html_url)}">#${esc(issue.number)} — ${esc(issue.title)}</a></div>
+            </div>
+            <span class="state-chip live"><span class="statusdot"></span>repair in progress</span>
+          </div>
+          <div class="current-repair-meta">${target?`Target: <code>${esc(target)}</code> · `:''}Only the verified repair worker may promote and close this issue.</div>
+        </div>`;
+      }).join('');
     }else{
       currentRepair.innerHTML='<div class="current-repair-head"><div><span class="label">Current bounded repair</span><div class="current-repair-title">No issue is currently reserved by the bounded repair worker.</div></div><span class="state-chip">idle / selecting</span></div><div class="current-repair-meta">The sequential controller can select the next eligible routed issue without allowing concurrent repair promotion.</div>';
     }
@@ -111,9 +133,21 @@ async function loadIssueSolver(){
 
 // Ignore results from a health refresh superseded by a newer one.
 let healthRefresh=0;
-async function load(){const refresh=++healthRefresh;try{const response=await fetch(RAW,{cache:'no-store'});if(!response.ok)throw new Error('registry '+response.status);const reg=await response.json();if(refresh!==healthRefresh)return;if(!Array.isArray(reg.genes))throw new Error('invalid registry');document.querySelector('#network').textContent=reg.genes.length;document.querySelector('#active').textContent=reg.genes.filter(g=>g.status==='active').length;document.querySelector('#genes').innerHTML=reg.genes.map(g=>`<div class="gene"><strong>${esc(g.display_identity)}</strong><small>${esc(String(g.role||'').replaceAll('_',' '))}</small><div class="pill"><span class="statusdot"></span>${esc(g.status)}</div><div style="margin-top:9px"><a href="https://github.com/${encodeURI(String(g.repository||''))}">${esc(g.repository)}</a></div></div>`).join('')}catch(e){if(refresh!==healthRefresh)return;document.querySelector('#network').textContent='—';document.querySelector('#active').textContent='—';document.querySelector('#genes').innerHTML='<span class="warn">Registry unavailable</span>'}
-try{const response=await fetch(API+'/actions/runs?per_page=12',{cache:'no-store'});if(!response.ok)throw new Error('actions '+response.status);const data=await response.json();if(refresh!==healthRefresh)return;if(!Array.isArray(data.workflow_runs))throw new Error('invalid workflow data');const runs=data.workflow_runs;document.querySelector('#runs').innerHTML=runs.slice(0,7).map(r=>`<div class="row"><span>${esc(r.name)}</span><span><b class="${r.conclusion==='success'?'ok':'muted'}">${esc(r.conclusion||r.status)}</b> · ${esc(ago(r.created_at))}</span></div>`).join('')||'<span class="muted">No workflow data</span>'}catch(e){if(refresh!==healthRefresh)return;document.querySelector('#runs').innerHTML='<span class="warn">GitHub API rate limit or unavailable</span>'}
+async function load(){
+  const refresh=++healthRefresh;
+  // Expire stalled requests before the next refresh can supersede them.
+  const signal=globalThis.AbortSignal?.timeout?.(45000);
+  // A slow registry or workflow list must not hold up the other panels.
+  await Promise.all([loadRegistry(refresh,signal),loadRecentRuns(refresh,signal),loadPulse(refresh,signal)]);
+}
+async function loadRegistry(refresh,signal){
+try{const response=await fetch(RAW,{cache:'no-store',signal});if(!response.ok)throw new Error('registry '+response.status);const reg=await response.json();if(refresh!==healthRefresh)return;if(!Array.isArray(reg.genes))throw new Error('invalid registry');document.querySelector('#network').textContent=reg.genes.length;document.querySelector('#active').textContent=reg.genes.filter(g=>g.status==='active').length;document.querySelector('#genes').innerHTML=reg.genes.map(g=>`<div class="gene"><strong>${esc(g.display_identity)}</strong><small>${esc(String(g.role||'').replaceAll('_',' '))}</small><div class="pill"><span class="statusdot"></span>${esc(g.status)}</div><div style="margin-top:9px"><a href="https://github.com/${encodeURI(String(g.repository||''))}">${esc(g.repository)}</a></div></div>`).join('')}catch(e){if(refresh!==healthRefresh)return;document.querySelector('#network').textContent='—';document.querySelector('#active').textContent='—';document.querySelector('#genes').innerHTML='<span class="warn">Registry unavailable</span>'}
+}
+async function loadRecentRuns(refresh,signal){
+try{const response=await fetch(API+'/actions/runs?per_page=12',{cache:'no-store',signal});if(!response.ok)throw new Error('actions '+response.status);const data=await response.json();if(refresh!==healthRefresh)return;if(!Array.isArray(data.workflow_runs))throw new Error('invalid workflow data');const runs=data.workflow_runs;document.querySelector('#runs').innerHTML=runs.slice(0,7).map(r=>`<div class="row"><span>${esc(r.name)}</span><span><b class="${r.conclusion==='success'?'ok':'muted'}">${esc(r.conclusion||r.status)}</b> · ${esc(ago(r.created_at))}</span></div>`).join('')||'<span class="muted">No workflow data</span>'}catch(e){if(refresh!==healthRefresh)return;document.querySelector('#runs').innerHTML='<span class="warn">GitHub API rate limit or unavailable</span>'}
+}
+async function loadPulse(refresh,signal){
 // The latest Gene Pulse may be older than the repository-wide recent-runs window.
-try{const response=await fetch(API+'/actions/workflows/gene-pulse.yml/runs?per_page=1',{cache:'no-store'});if(!response.ok)throw new Error('pulse '+response.status);const data=await response.json();if(refresh!==healthRefresh)return;if(!Array.isArray(data.workflow_runs))throw new Error('invalid pulse data');const pulse=data.workflow_runs[0];const pulseState=pulse&&(pulse.conclusion||pulse.status||'unknown');document.querySelector('#pulse').textContent=pulse?(pulseState==='success'?'✓':pulse.conclusion?'!':'•'):'—';document.querySelector('#pulseTime').textContent=pulse?`${String(pulseState).replaceAll('_',' ')} · ${ago(pulse.created_at)}`:'no pulse run yet'}catch(e){if(refresh!==healthRefresh)return;document.querySelector('#pulse').textContent='—';document.querySelector('#pulseTime').textContent='unavailable'}}
+try{const response=await fetch(API+'/actions/workflows/gene-pulse.yml/runs?per_page=1',{cache:'no-store',signal});if(!response.ok)throw new Error('pulse '+response.status);const data=await response.json();if(refresh!==healthRefresh)return;if(!Array.isArray(data.workflow_runs))throw new Error('invalid pulse data');const pulse=data.workflow_runs[0];const pulseState=pulse&&(pulse.conclusion||pulse.status||'unknown');document.querySelector('#pulse').textContent=pulse?(pulseState==='success'?'✓':pulse.conclusion?'!':'•'):'—';document.querySelector('#pulseTime').textContent=pulse?`${String(pulseState).replaceAll('_',' ')} · ${ago(pulse.created_at)}`:'no pulse run yet'}catch(e){if(refresh!==healthRefresh)return;document.querySelector('#pulse').textContent='—';document.querySelector('#pulseTime').textContent='unavailable'}}
 load();loadIssueSolver();loadSelfImprovements();setInterval(()=>{load();loadIssueSolver()},60000);setInterval(loadSelfImprovements,300000);
 </script></body></html>

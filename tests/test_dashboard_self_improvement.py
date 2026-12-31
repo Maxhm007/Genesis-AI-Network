@@ -54,13 +54,27 @@ const response = source => ({ok: true, async text() { return source; }});
 const failure = {ok: false, status: 403};
 const oldSource = 'register_capability("old_one")';
 const newSource = 'register_capability("new_one")\nregister_capability("new_two")';
+let deadline, stalledSignal;
 const context = vm.createContext({
+  AbortSignal: {timeout(ms) {
+    assert.ok(ms > 0 && ms < 300000);
+    deadline = new AbortController();
+    return deadline.signal;
+  }},
   document: {querySelector(id) {
     if (!elements.has(id)) elements.set(id, {});
     return elements.get(id);
   }},
-  async fetch() {
+  async fetch(url, options) {
     calls += 1;
+    if (scenario === 'timeout' || scenario === 'body-timeout') {
+      if (calls !== 2) return response(newSource);
+      stalledSignal = options.signal;
+      const stalled = () => new Promise((resolve, reject) => {
+        stalledSignal?.addEventListener('abort', () => reject(new Error('timeout')), {once: true});
+      });
+      return scenario === 'timeout' ? stalled() : {ok: true, text: stalled};
+    }
     if (calls === 1) {
       return scenario === 'older-delayed-body'
         ? {ok: true, async text() { bodyReached(); return body; }}
@@ -71,6 +85,28 @@ const context = vm.createContext({
 });
 (async () => {
   vm.runInContext(script.slice(0, startup), context);
+  if (scenario === 'timeout' || scenario === 'body-timeout') {
+    const refresh = () => vm.runInContext('loadSelfImprovements()', context);
+    await refresh();
+    assert.equal(elements.get('#selfCount').textContent, 2);
+    const previous = deadline;
+    const pending = refresh();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.ok(stalledSignal && deadline !== previous, 'stalled refresh has no fresh deadline');
+    assert.equal(stalledSignal, deadline.signal);
+    deadline.abort();
+    await Promise.race([pending, new Promise((_, reject) => {
+      setImmediate(() => reject(new Error('aborted refresh did not settle')));
+    })]);
+    assert.equal(elements.get('#selfCount').textContent, '—');
+    assert.equal(elements.get('#selfLatest').textContent, '—');
+    assert.equal(elements.get('#selfSource').textContent, 'unavailable');
+    assert.match(elements.get('#improvements').innerHTML, /unavailable/i);
+    await refresh();
+    assert.equal(elements.get('#selfCount').textContent, 2);
+    assert.equal(elements.get('#selfSource').textContent, 'main registry');
+    return;
+  }
   const older = vm.runInContext('loadSelfImprovements()', context);
   if (scenario === 'older-delayed-body') await bodyWaiting;
   await vm.runInContext('loadSelfImprovements()', context);
@@ -87,7 +123,8 @@ const context = vm.createContext({
 """
 
 
-@pytest.mark.parametrize("scenario", ["older-success", "older-failure", "latest-failure", "older-delayed-body"])
+@pytest.mark.parametrize("scenario", ["older-success", "older-failure", "latest-failure", "older-delayed-body",
+                                      "timeout", "body-timeout"])
 def test_self_improvement_dashboard_ignores_out_of_order_refresh(scenario):
     node = shutil.which("node")
     if node is None:

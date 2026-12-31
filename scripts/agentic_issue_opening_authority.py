@@ -101,7 +101,7 @@ def normalize_candidate(payload: dict) -> dict:
 
 def run(repository: str, token: str, payload: dict) -> dict:
     candidate = normalize_candidate(payload)
-    issues = fetch_issues(repository, token, limit=500)
+    issues = fetch_issues(repository, token, limit=None)
     body = candidate["body"]
 
     problem_fp = extract_marker(body, PROBLEM_MARKER)

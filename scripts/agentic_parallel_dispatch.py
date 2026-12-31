@@ -16,6 +16,7 @@ except ModuleNotFoundError:
     import agentic_lab_recovery_dispatch as agentic
     import agentic_repair_probe
 from genesis.autonomy_kernel import decide_issue
+from genesis.comment_trust import is_automation_comment
 from genesis.issue_governor import issue_value_score
 
 
@@ -75,6 +76,47 @@ def _updated_at(issue: dict) -> datetime:
     except ValueError:
         return datetime(1970, 1, 1, tzinfo=timezone.utc)
     return value if value.tzinfo else value.replace(tzinfo=timezone.utc)
+
+
+def _repeat_failure_pause(comments: list[dict], *, now: datetime | None = None) -> bool:
+    """Yield one hour after two distinct workers hit the same diagnostic."""
+    current = now or datetime.now(timezone.utc)
+    previous = None
+    for row in reversed(comments):
+        if not is_automation_comment(row):
+            continue
+        body = str(row.get("body") or "")
+        if body.startswith(("<!-- genesis-anti-stuck-state:", "<!-- genesis-agentic-capability-release:")):
+            return False
+        if not body.startswith("<!-- genesis-agentic-strategy-result:"):
+            continue
+        header, marker, payload = body.partition("<!-- genesis-agentic-failure-evidence -->")
+        run = re.search(r"Worker run: (\d+)\.", header)
+        if not marker or not run or "did not produce a verified promotion" not in header:
+            return False
+        try:
+            result = json.loads(payload.split("```json\n", 1)[1].split("\n```", 1)[0])
+        except (ValueError, IndexError, RecursionError):
+            return False
+        if not isinstance(result, dict):
+            return False
+        failure = result.get("provider_failure")
+        if not isinstance(failure, dict):
+            memory = result.get("repair_memory")
+            failure = memory[-1] if isinstance(memory, list) and memory else None
+        detail = failure.get("validation") if isinstance(failure, dict) else None
+        if not isinstance(detail, str) or not detail.strip():
+            return False
+        # Match the actual test or diagnostic, not a broad "retry" status.
+        tests = sorted(re.findall(r"^FAILED (\S+)", detail, re.MULTILINE))
+        signature = tuple(tests) if tests else " ".join(detail.split())
+        if previous is not None:
+            return previous == signature and run.group(1) != latest_run
+        age = (current - _created_at(row)).total_seconds()
+        if not 0 <= age < 3600:
+            return False
+        previous, latest_run = signature, run.group(1)
+    return False
 
 
 def _recent_noop_cooldown(comments: list[dict], *, now: datetime | None = None) -> bool:
@@ -313,6 +355,8 @@ def _parallel_routable_issues(
     comments_by_issue = comments_cache if comments_cache is not None else {}
     eligible: list[dict] = []
     cooled_down: list[int] = []
+    evaluation_only: list[int] = []
+    repeated_failures: list[int] = []
     kernel_actions: dict[int, str] = {}
     now = datetime.now(timezone.utc)
     for issue in all_open:
@@ -321,6 +365,9 @@ def _parallel_routable_issues(
         if not policy._actionable(issue) or not agentic.actionable_issue(issue):
             continue
         number = int(issue.get("number") or 0)
+        if agentic.issue_task_type(str(issue.get("body") or "")) == "model_evaluation":
+            evaluation_only.append(number)
+            continue
         kernel_decision = decide_issue(issue, now=now)
         kernel_actions[number] = kernel_decision.action
         if kernel_decision.action not in KERNEL_DISPATCH_ACTIONS:
@@ -341,6 +388,9 @@ def _parallel_routable_issues(
             continue
         if _recent_noop_cooldown(comments_by_issue[number], now=now):
             cooled_down.append(number)
+            continue
+        if _repeat_failure_pause(comments_by_issue[number], now=now):
+            repeated_failures.append(number)
             continue
         eligible.append(issue)
 
@@ -378,6 +428,8 @@ def _parallel_routable_issues(
         "strategies": list(agentic.STRATEGIES),
         "kernel_actions": {str(number): action for number, action in sorted(kernel_actions.items())},
         "noop_cooldown": sorted(cooled_down),
+        "evaluation_only": sorted(evaluation_only),
+        "repeat_failure_pause": sorted(repeated_failures),
     }, sort_keys=True))
     return ordered
 

@@ -157,11 +157,14 @@ def decide(
     return OpeningDecision("publish", "admitted by shared opening policy", lane, open_count=open_count, opened_24h=opened_24h, closed_24h=closed_24h)
 
 
-def fetch_issues(repository: str, token: str, *, limit: int = 300) -> list[dict]:
+def fetch_issues(repository: str, token: str, *, limit: int | None = 300) -> list[dict]:
+    """A sample is fine for previews, never for the final publication decision."""
     rows: list[dict] = []
-    pages = max(1, min(10, (limit + 99) // 100))
+    pages = 50 if limit is None else max(1, min(10, (limit + 99) // 100))
     for page in range(1, pages + 1):
-        query = urllib.parse.urlencode({"state": "all", "per_page": 100, "page": page, "sort": "created", "direction": "desc"})
+        # Scan oldest first so newly created items do not shift previous pages.
+        direction = "asc" if limit is None else "desc"
+        query = urllib.parse.urlencode({"state": "all", "per_page": 100, "page": page, "sort": "created", "direction": direction})
         request = urllib.request.Request(
             f"https://api.github.com/repos/{repository}/issues?{query}",
             headers={
@@ -173,11 +176,13 @@ def fetch_issues(repository: str, token: str, *, limit: int = 300) -> list[dict]
         )
         with urllib.request.urlopen(request, timeout=30) as response:
             page_rows = json.loads(response.read().decode("utf-8"))
-        if not isinstance(page_rows, list):
-            break
-        rows.extend(row for row in page_rows if isinstance(row, dict))
+        if not isinstance(page_rows, list) or any(not isinstance(row, dict) or not row.get("number") for row in page_rows):
+            raise RuntimeError("Invalid GitHub issue inventory; refusing to publish")
+        rows.extend(row for row in page_rows if limit is not None or "pull_request" not in row)
         if len(page_rows) < 100:
-            break
+            return rows[:limit]
+    if limit is None:
+        raise RuntimeError("GitHub issue inventory hit page cap; refusing to publish")
     return rows[:limit]
 
 

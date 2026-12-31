@@ -418,7 +418,7 @@ def test_kernel_ready_issue_is_dispatchable(monkeypatch):
 
 
 @pytest.mark.parametrize("task_type", [
-    "frontier_benchmark_measurement", "benchmark_measurement", "metric_measurement", "performance_indicator",
+    "frontier_benchmark_measurement", "benchmark_measurement", "metric_measurement", "performance_indicator", "model_evaluation",
 ])
 def test_measurement_cannot_take_a_parallel_repair_slot(monkeypatch, task_type):
     labels = ("genesis-autonomous", "agentic-lab")
@@ -986,3 +986,45 @@ def test_truncated_repository_queue_falls_back_to_all_solver_workflows(monkeypat
     monkeypatch.setattr(module.agentic, "request", request)
     assert module._live_agentic_worker_exists("o/r", "t", statuses=("queued",)) is expected
     assert queried == set(files)
+
+
+def _retry_result(run, detail, minutes=1):
+    from datetime import timedelta
+
+    failure = {"provider_failure": {"validation": detail}}
+    return {"user": {"login": "github-actions[bot]", "type": "Bot"},
+            "created_at": (datetime.now(timezone.utc) - timedelta(minutes=minutes)).isoformat(),
+            "body": ("<!-- genesis-agentic-strategy-result:retry -->\n"
+                     f"Agentic Lab strategy did not produce a verified promotion. Worker run: {run}.\n"
+                     "<!-- genesis-agentic-failure-evidence -->\n```json\n" + json.dumps(failure) + "\n```")}
+
+
+def test_identical_trusted_failures_yield_slot_to_another_issue(monkeypatch):
+    now = datetime.now(timezone.utc).isoformat()
+    labels = ("genesis-autonomous", "agentic-lab")
+    rows = [_issue(n, now, labels=labels, body=f"- **Target:** `genesis/x{n}.py`") for n in (362, 910)]
+    for row in rows:
+        row["updated_at"] = now
+    monkeypatch.setattr(module.agentic, "safe_lane", lambda target: "generic")
+    monkeypatch.setattr(module.agentic_repair_probe, "should_skip_retry", lambda *a: False)
+    monkeypatch.setattr(module, "DEVELOPMENT_SLOTS", 1)
+    error = "uses undefined name `planner`"
+    history = [_retry_result(77, error, 50), _retry_result(78, error)]
+    selected = module._lane_routable_issues("owner/repo", "token", all_open=rows,
+                                            comments_cache={362: history, 910: []})
+    assert selected == [rows[1]]
+    assert not module._lane_routable_issues("owner/repo", "token", all_open=rows[:1],
+                                            comments_cache={362: history})
+
+
+def test_failure_pause_is_temporary_and_requires_distinct_matching_runs():
+    a, b = _retry_result(7, "error A"), _retry_result(8, "error A")
+    assert module._repeat_failure_pause([a, b])
+    for other in (a, _retry_result(8, "error B"), _retry_result(8, "error A", 65),
+                  dict(b, user={"login": "outsider", "type": "User"}),
+                  dict(b, body="<!-- genesis-agentic-strategy-result:ok -->\nverified"),
+                  dict(b, body="<!-- genesis-anti-stuck-state:new -->"),
+                  dict(b, body="<!-- genesis-agentic-capability-release:1 -->")):
+        assert not module._repeat_failure_pause([a, other])
+    reset = dict(b, body="<!-- genesis-anti-stuck-state:new -->")
+    assert not module._repeat_failure_pause([a, reset, b])

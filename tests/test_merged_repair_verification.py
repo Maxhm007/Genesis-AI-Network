@@ -124,3 +124,68 @@ def test_exact_dashboard_merge_can_be_verified():
 def test_dashboard_merge_does_not_otherwise_expand_verification(overrides):
     with pytest.raises(ValueError):
         validate_merged_repair(**{**DASHBOARD_CASE, **overrides})
+
+
+
+def _legacy_history():
+    import hashlib
+    from scripts.verify_merged_issue_repair import MARKER
+
+    bot = {"login": "github-actions[bot]", "type": "Bot"}
+    evidence = (f"{MARKER}{SHA} -->\nGenesis verification evidence: independently validated merged PR #1159 "
+                f"for issue #381. Promoted main SHA: `{SHA}`. Verified target: `genesis/immortality_scan.py`. "
+                "Target-specific regression tests and full repository validation passed after promotion.")
+    certificate = {
+        "schema": "genesis.issue-closure-certificate.v1", "issue": 381,
+        "closure_reason": "verified_completion", "verified": True, "promoted_sha": SHA,
+        "evidence_digest": hashlib.sha256(evidence.encode()).hexdigest()[:20],
+    }
+    return [{"user": bot, "body": evidence},
+            {"user": bot, "body": closure.CERT_MARKER + "\n" + json.dumps(certificate)}]
+
+
+def _replay(monkeypatch, history, **updates):
+    from scripts import verify_merged_issue_repair as verifier
+
+    issue = {**ISSUE, "state": "closed", "state_reason": "completed",
+             "labels": [{"name": "genesis-verified"}], **updates}
+    replies = {"/issues/381": issue, "/pulls/1159": PR, "/pulls/1159/files?per_page=100": FILES,
+               "/issues/381/comments?per_page=100": history}
+
+    def read_only(repository, token, method, path, *args):
+        assert method == "GET"
+        return replies[path]
+
+    monkeypatch.setattr(verifier, "_api", read_only)
+    return verifier.verify_one("owner/repo", "test", {"issue": 381, "pr": 1159, "sha": SHA})
+
+
+def test_verified_history_without_seal_label_is_read_only(monkeypatch):
+    assert _replay(monkeypatch, _legacy_history())["status"] == "already_certified"
+
+
+@pytest.mark.parametrize("problem", ["missing", "forged", "different_digest", "later_failure",
+                                     "wrong_sha", "paused", "unverified", "not_planned", "pull_request"])
+def test_closed_issue_cannot_supply_unverified_history(monkeypatch, problem):
+    history = _legacy_history()
+    updates = {}
+    if problem == "missing":
+        history.pop()
+    elif problem == "forged":
+        history[1]["user"] = {"login": "unknown", "type": "User"}
+    elif problem == "different_digest":
+        history[0]["body"] += " edited"
+    elif problem == "later_failure":
+        history.append({"user": history[0]["user"], "body": "worker failed: provider_error"})
+    elif problem == "wrong_sha":
+        history[1]["body"] = history[1]["body"].replace(SHA, "e" * 40)
+    elif problem == "paused":
+        updates["labels"] = [{"name": "genesis-verified"}, {"name": "genesis-owner-paused"}]
+    elif problem == "unverified":
+        updates["labels"] = []
+    elif problem == "not_planned":
+        updates["state_reason"] = "not_planned"
+    elif problem == "pull_request":
+        updates["pull_request"] = {}
+    with pytest.raises(ValueError):
+        _replay(monkeypatch, history, **updates)
