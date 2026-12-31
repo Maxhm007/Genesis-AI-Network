@@ -50,9 +50,11 @@ async function loadSelfImprovements(){
 async function fetchOpenIssues(){
   const all=[];
   const seen=new Set();
+  // One deadline for the entire refresh, before the next minute tick.
+  const signal=globalThis.AbortSignal?.timeout?.(45000);
   // Keep requests bounded, but never report a truncated page set as complete.
   for(let page=1;page<=10;page++){
-    const response=await fetch(`${API}/issues?state=open&per_page=100&page=${page}`,{cache:'no-store'});
+    const response=await fetch(`${API}/issues?state=open&per_page=100&page=${page}`,{cache:'no-store',signal});
     if(!response.ok)throw new Error('issues '+response.status);
     const items=await response.json();
     if(!Array.isArray(items))throw new Error('invalid issue page');
