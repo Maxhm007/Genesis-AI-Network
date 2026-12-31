@@ -7,7 +7,7 @@ import os
 import re
 
 from genesis.comment_trust import trusted_comments
-from genesis.issue_lifecycle import family_id, lifecycle_decision, labels
+from genesis.issue_lifecycle import family_id, is_sealed, lifecycle_decision, labels
 try:
     from scripts.issue_lifecycle_reconcile import (
         ACTIVE_LABELS,
@@ -228,6 +228,10 @@ def reconcile(repository: str, token: str, *, issue_number: int | None = None, m
 
         state = str(issue.get("state") or "").lower()
         issue_labels = labels(issue)
+        # Keep terminal rows in by_number for dependency and duplicate checks.
+        # Their own outcome cannot change, so do not page through their comments.
+        if state == "closed" and (VERIFIED_LABEL in issue_labels or is_sealed(issue)):
+            continue
         body = str(issue.get("body") or "")
         needs_comments = VERIFIED_LABEL in issue_labels or "<!-- genesis-capability-work:" in body
         comments = issue_comments(repository, token, int(number)) if needs_comments else []
