@@ -153,6 +153,17 @@ function visibleRecentRuns(runs){
   return runs.slice(0,12).filter((run,index)=>index<7||
     (isRepairWorker(run)&&run.conclusion==null&&pending.includes(run.status)));
 }
+// A re-run keeps the original creation time, even when the attempt changes.
+function workflowAge(run){
+  const attempt=run.run_attempt;
+  if(!Number.isSafeInteger(attempt)||attempt<2)return ago(run.created_at);
+  const created=typeof run.created_at==='string'?Date.parse(run.created_at):NaN;
+  const started=typeof run.run_started_at==='string'?Date.parse(run.run_started_at):NaN;
+  // While queued, the start can still belong to the previous attempt.
+  if(!['in_progress','completed'].includes(run.status)||!(started>created)||started>Date.now())
+    return `attempt ${attempt} · time unavailable`;
+  return `attempt ${attempt} started ${ago(run.run_started_at)}`;
+}
 function recentRunRow(run){
   // A green worker can mean retries were recorded, not that a fix was verified.
   const worker=isRepairWorker(run);
@@ -162,13 +173,13 @@ function recentRunRow(run){
     : title;
   const success=run.conclusion==='success';
   const result=worker&&success?'Run finished · check repair result':run.conclusion||run.status;
-  return `<div class="row"><span>${link}</span><span><b class="${success&&!worker?'ok':'muted'}">${esc(result)}</b> · ${esc(ago(run.created_at))}</span></div>`;
+  return `<div class="row"><span>${link}</span><span><b class="${success&&!worker?'ok':'muted'}">${esc(result)}</b> · ${esc(workflowAge(run))}</span></div>`;
 }
 async function loadRecentRuns(refresh,signal){
 try{const response=await fetch(API+'/actions/runs?per_page=12',{cache:'no-store',signal});if(!response.ok)throw new Error('actions '+response.status);const data=await response.json();if(refresh!==healthRefresh)return;if(!Array.isArray(data.workflow_runs))throw new Error('invalid workflow data');const runs=data.workflow_runs;document.querySelector('#runs').innerHTML=visibleRecentRuns(runs).map(recentRunRow).join('')||'<span class="muted">No workflow data</span>'}catch(e){if(refresh!==healthRefresh)return;document.querySelector('#runs').innerHTML='<span class="warn">GitHub API rate limit or unavailable</span>'}
 }
 async function loadPulse(refresh,signal){
 // The latest Gene Pulse may be older than the repository-wide recent-runs window.
-try{const response=await fetch(API+'/actions/workflows/gene-pulse.yml/runs?per_page=1',{cache:'no-store',signal});if(!response.ok)throw new Error('pulse '+response.status);const data=await response.json();if(refresh!==healthRefresh)return;if(!Array.isArray(data.workflow_runs))throw new Error('invalid pulse data');const pulse=data.workflow_runs[0];const pulseState=pulse&&(pulse.conclusion||pulse.status||'unknown');document.querySelector('#pulse').textContent=pulse?(pulseState==='success'?'✓':pulse.conclusion?'!':'•'):'—';document.querySelector('#pulseTime').textContent=pulse?`${String(pulseState).replaceAll('_',' ')} · ${ago(pulse.created_at)}`:'no pulse run yet'}catch(e){if(refresh!==healthRefresh)return;document.querySelector('#pulse').textContent='—';document.querySelector('#pulseTime').textContent='unavailable'}}
+try{const response=await fetch(API+'/actions/workflows/gene-pulse.yml/runs?per_page=1',{cache:'no-store',signal});if(!response.ok)throw new Error('pulse '+response.status);const data=await response.json();if(refresh!==healthRefresh)return;if(!Array.isArray(data.workflow_runs))throw new Error('invalid pulse data');const pulse=data.workflow_runs[0];const pulseState=pulse&&(pulse.conclusion||pulse.status||'unknown');document.querySelector('#pulse').textContent=pulse?(pulseState==='success'?'✓':pulse.conclusion?'!':'•'):'—';document.querySelector('#pulseTime').textContent=pulse?`${String(pulseState).replaceAll('_',' ')} · ${workflowAge(pulse)}`:'no pulse run yet'}catch(e){if(refresh!==healthRefresh)return;document.querySelector('#pulse').textContent='—';document.querySelector('#pulseTime').textContent='unavailable'}}
 load();loadIssueSolver();loadSelfImprovements();setInterval(()=>{load();loadIssueSolver()},60000);setInterval(loadSelfImprovements,300000);
 </script></body></html>

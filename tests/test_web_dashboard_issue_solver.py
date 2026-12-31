@@ -471,3 +471,52 @@ def test_health_dashboard_ignores_out_of_order_refresh(endpoint, scenario):
         pytest.skip("Node.js is required for the inline dashboard test")
     subprocess.run([node, "-e", HEALTH_REFRESH_NODE_TEST, str(DASHBOARD),
                     f"{endpoint}:{scenario}"], check=True, timeout=15)
+
+# GitHub run 52992357257: attempt 2 started 76s after creation.
+RERUN_NODE_TEST = r"""
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
+const html = fs.readFileSync(process.argv[1], 'utf8');
+const script = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)]
+  .map(match => match[1]).find(script => script.includes('async function loadIssueSolver()'));
+const run = {
+  name: 'Deploy Genesis Pages', status: 'completed', conclusion: 'failure',
+  run_attempt: 2, created_at: '2026-12-31T15:39:28Z', run_started_at: '2026-12-31T15:40:44Z'
+};
+const elements = {};
+const context = vm.createContext({
+  Date: class extends Date { static now() { return Date.parse('2026-12-31T15:40:56Z'); } },
+  document: {querySelector: id => elements[id] ||= {}},
+  async fetch() {return {ok: true, async json() {return {workflow_runs: [run]};}};}
+});
+vm.runInContext(script.slice(0, script.indexOf('load();loadIssueSolver();')), context);
+(async () => {
+  const pulse = process.argv[2] === 'pulse';
+  const render = async () => {
+    await vm.runInContext(pulse ? 'loadPulse(healthRefresh)' : 'loadRecentRuns(healthRefresh)', context);
+    return pulse ? elements['#pulseTime'].textContent : elements['#runs'].innerHTML;
+  };
+  assert.match(await render(), /failure.*attempt 2 started 12s ago/);
+  for (const stamp of [undefined, 'not-a-time', run.created_at, '2026-12-31T15:20:00Z']) {
+    run.run_started_at = stamp;
+    assert.match(await render(), /failure.*attempt 2 · time unavailable/);
+  }
+  run.status = 'queued';
+  run.conclusion = null;
+  run.run_started_at = '2026-12-31T15:40:44Z';
+  assert.match(await render(), /queued.*attempt 2 · time unavailable/);
+  run.status = 'in_progress';
+  assert.match(await render(), /in[_ ]progress.*attempt 2 started 12s ago/);
+  run.run_attempt = 1;
+  assert.match(await render(), /1m ago/);
+})().catch(error => { console.error(error); process.exitCode = 1; });
+"""
+
+
+@pytest.mark.parametrize("panel", ["recent", "pulse"])
+def test_workflow_retry_uses_attempt_start_instead_of_original_age(panel):
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("Node.js is required for dashboard tests")
+    subprocess.run([node, "-e", RERUN_NODE_TEST, str(DASHBOARD), panel], check=True, timeout=15)
