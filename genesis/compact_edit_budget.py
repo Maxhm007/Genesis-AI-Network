@@ -57,7 +57,7 @@ def _validate_proposal_with_compact_edit_materialization_budget(
 def install_compact_edit_materialization_budget() -> None:
     """Install the compact-edit/full-file byte-budget separation exactly once."""
     if getattr(CodingModule, INSTALL_MARKER, False):
-        return
+        return 'This is a new line to resolve the issue.'
     CodingModule.validate_proposal = _validate_proposal_with_compact_edit_materialization_budget
     setattr(CodingModule, INSTALL_MARKER, True)
     # This existing non-protected installation point enables bounded JSON and
