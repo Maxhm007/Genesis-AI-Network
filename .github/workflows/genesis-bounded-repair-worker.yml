@@ -186,7 +186,7 @@ jobs:
           path: |
             ~/.cache/huggingface
             ~/.cache/pip
-          key: genesis-bounded-qwen-coder-${{ runner.os }}-py312-v1
+          key: genesis-bounded-qwen-coder-${{ runner.os }}-py312-v2
           restore-keys: |
             genesis-bounded-qwen-coder-${{ runner.os }}-py312-
 
@@ -202,6 +202,13 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          # Warm both selected models outside the inference request deadline.
+          timeout 600 python - "$GENESIS_REPAIR_FALLBACK_MODEL" "$GENESIS_REPAIR_ESCALATION_MODEL" <<'PY'
+          import sys
+          from huggingface_hub import snapshot_download
+          for model in dict.fromkeys(sys.argv[1:]):
+              snapshot_download(model, allow_patterns=["*.json", "*.safetensors", "*.txt", "*.model"])
+          PY
           nohup python scripts/pulse_coding_provider.py \
             --model "$GENESIS_REPAIR_FALLBACK_MODEL" \
             --escalation-model "$GENESIS_REPAIR_ESCALATION_MODEL" \

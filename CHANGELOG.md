@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.1.13 - 31-Dec-2026 - 12:54 AM - Reproduce parallel exhaustion
+
+Restore the original routing assertion and exercise the real policy with explicit Qwen3 history.
+
+## v0.1.12 - 31-Dec-2026 - 12:52 AM - Explicit routing fixtures
+
+Test both provider switch and exhausted capability reroute after differing local and Linux decisions.
+
+## v0.1.11 - 31-Dec-2026 - 12:50 AM - Stalled issue recovery
+
+Handle direct capability releases, retry stale reviews, prefetch both worker models, and add bounded device selection, stream sizing and symbolic task paths.
+
 ## v0.1.10 - 31-Dec-2026 - 12:40 AM - Standalone Genesis recovery
 
 - Redirected the existing external timer to Genesis and disabled five peer workflows. Route local worker failures to recovery and repeated failures to tested repair proposals.

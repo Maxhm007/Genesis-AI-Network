@@ -894,6 +894,16 @@ def pause_for_capability(
         return {"status": "reroute_capability", "issue_number": number, "reason": reason}
 
     consumed_capability = released_capability_for_reason(comments, reason)
+    if not consumed_capability:
+        capability = ensure_capability_issue(repository, token, issue, target, reason)
+        capability_number = int(capability.get("number") or 0)
+        # Already-ready dependencies can be released without a waiting marker.
+        # Match only the verified dependency selected for this blocker.
+        if capability_number and any(
+            str(row.get("body") or "").startswith(f"{CAPABILITY_RELEASE_PREFIX}{capability_number} -->")
+            for row in comments
+        ) and capability_ready(repository, token, capability_number):
+            consumed_capability = capability_number
     if consumed_capability:
         capability_class = _capability_class(reason)
         escalation = ensure_capability_escalation_issue(
@@ -999,9 +1009,6 @@ def pause_for_capability(
             "reason": capability_class,
             "requires_human": False,
         }
-
-    capability = ensure_capability_issue(repository, token, issue, target, reason)
-    capability_number = int(capability.get("number") or 0)
 
     # A previously created capability dependency may already be verified.
     # Never recreate a waiting loop around a satisfied dependency.

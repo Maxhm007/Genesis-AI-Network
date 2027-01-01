@@ -61,3 +61,19 @@ def test_stale_unpromoted_review_becomes_retryable_failure(tmp_path: Path):
     assert task.task_id in result["retried"]
     assert updated.state == "failed"
     assert reconciler.queue.retryable(updated)
+
+
+def test_stale_nested_review_retries(tmp_path):
+    task = _make_review_task(tmp_path, task_type="immortality_research")
+    reconciler = TaskLifecycleReconciler(tmp_path)
+    old = (datetime.now(timezone.utc) - timedelta(hours=4)).isoformat()
+    with reconciler.queue._connect() as db:
+        db.execute("UPDATE genesis_tasks SET updated_at = ? WHERE task_id = ?", (old, task.task_id))
+    path = tmp_path / "runtime" / "task_reviews" / f"{task.task_id}.json"
+    path.parent.mkdir(exist_ok=True)
+    for invalid in ([], {"status": "candidate_review", "task_id": "other"}):
+        path.write_text(json.dumps(invalid))
+        assert not reconciler._has_completed_review_artifact(task)
+    path.write_text(json.dumps({"task": {"task_id": task.task_id}, "created_at": old,
+                                "status": "candidate_review"}))
+    assert task.task_id in reconciler.reconcile()["retried"]

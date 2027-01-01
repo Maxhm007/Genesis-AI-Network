@@ -150,7 +150,9 @@ def test_capability_issue_switches_provider_before_autonomous_reroute(monkeypatc
         ),
     )
     comments = []
-    for strategy in module.STRATEGIES:
+    # Parallel dispatch appends the fallback at import time. Explicitly
+    # exhaust it here even when this test runs without the parallel module.
+    for strategy in dict.fromkeys((*module.STRATEGIES, "qwen3_fallback")):
         comments.append({"body": f"<!-- genesis-agentic-strategy:{strategy} -->\nmethod"})
         comments.append({"body": f"<!-- genesis-agentic-strategy-result:{strategy} -->\nrepair status: `repair_failed_validation`"})
     monkeypatch.setattr(module, "open_agentic_issues", lambda repository, token: [issue])
@@ -746,6 +748,55 @@ def test_consumed_capability_escalates_autonomously_instead_of_human_stop(monkey
         lambda repository, token, issue, target, reason, consumed: {"number": 1201},
     )
     monkeypatch.setattr(module, "capability_ready", lambda repository, token, number: False)
+    monkeypatch.setattr(module, "issue_comments", lambda repository, token, number: [])
+    monkeypatch.setattr(module, "ensure_label", lambda *args, **kwargs: None)
+    monkeypatch.setattr(module, "remove_label", lambda *args, **kwargs: None)
+
+    def fake_request(repository, token, method, path, payload=None):
+        calls.append((method, path, payload))
+        return {}
+
+    monkeypatch.setattr(module, "request", fake_request)
+
+    result = module.pause_for_capability(
+        "owner/repo",
+        "token",
+        issue,
+        comments,
+        "genesis/example.py",
+        "retry_pending_capability",
+    )
+
+    assert result["status"] == "waiting_capability_escalation"
+    assert result["escalation_issue"] == 1201
+    assert result["requires_human"] is False
+    assert any(
+        method == "POST"
+        and path == "/issues/1200/labels"
+        and module.WAITING_CAPABILITY_LABEL in (payload or {}).get("labels", [])
+        for method, path, payload in calls
+    )
+    assert not any(
+        method == "POST"
+        and path == "/issues/1200/labels"
+        and module.NEEDS_HUMAN_LABEL in (payload or {}).get("labels", [])
+        for method, path, payload in calls
+    )
+
+
+def test_direct_release_without_wait_marker_escalates(monkeypatch):
+    issue = _issue(1200, extra_labels=(module.AGENTIC_LABEL,))
+    issue["body"] = "- **Target:** `genesis/example.py`\n"
+    comments = [{"body": "<!-- genesis-agentic-capability-release:1190 -->\nreleased"}]
+    calls = []
+
+    monkeypatch.setattr(module, "ensure_capability_issue", lambda *args: {"number": 1190})
+    monkeypatch.setattr(
+        module,
+        "ensure_capability_escalation_issue",
+        lambda repository, token, issue, target, reason, consumed: {"number": 1201},
+    )
+    monkeypatch.setattr(module, "capability_ready", lambda repository, token, number: number == 1190)
     monkeypatch.setattr(module, "issue_comments", lambda repository, token, number: [])
     monkeypatch.setattr(module, "ensure_label", lambda *args, **kwargs: None)
     monkeypatch.setattr(module, "remove_label", lambda *args, **kwargs: None)

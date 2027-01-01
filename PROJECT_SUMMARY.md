@@ -1,5 +1,11 @@
 # Genesis AI Network — Project Summary
 
+Recovery exhaustion tests include the parallel dispatcher fallback regardless of import order.
+
+Provider routing tests exercise both policy outcomes explicitly.
+
+Recovery recognizes verified direct releases without waiting markers. Both workers prefetch selected model weights before inference. Review artifacts require matching task identity and freshness. Local verification covered 97 focused tests. Live repair and benchmark completion remain unverified.
+
 ## Standalone operations
 
 The existing ten-minute Apps Script timer checks self-heal.yml and nexus-genesis-autonomy-watchdog.yml on Genesis main. Nexus supervises the development worker and Agentic Lab. Peer workflows and the alternating ledger are disabled. Local recovery uses the repository token. A successful watchdog run alone does not establish a repair.
