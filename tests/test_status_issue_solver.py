@@ -22,12 +22,13 @@ const els = Object.fromEntries(ids.map(id => [id, {
   replaceChildren(...children) { this.children = children; },
 }]));
 const pages = [];
+let now = 1000;
 const window = {
   location: {hash: '#view-overview'},
   addEventListener(type, callback) { this[type] = callback; },
 };
 const context = vm.createContext({
-  window, AbortSignal,
+  window, AbortSignal, Date: {now: () => now},
   document: {getElementById: id => els[id], createElement: tagName => ({tagName})},
   async fetch(url, options) {
     const endpoint = new URL(url);
@@ -52,7 +53,7 @@ const context = vm.createContext({
       rows[2].labels.push({name: 'genesis-deepseek-handoff-pending'});
     }
     if (page === 2 && scenario === 'duplicate') rows[0].number = 100;
-    if (page === 2 && scenario === 'idle') rows[0].labels = [];
+    if (page === 2 && (scenario === 'idle' || (scenario === 'revisit' && pages.length > 2))) rows[0].labels = [];
     if (page === 2 && scenario === 'missing-name') rows[0].labels = [{}];
     if (page === 2 && scenario === 'null-label') rows[0].labels = [null];
     if (page === 2 && scenario === 'blank-label') rows[0].labels.push('  ');
@@ -63,6 +64,27 @@ const context = vm.createContext({
 (async () => {
   vm.runInContext(fs.readFileSync(process.argv[1], 'utf8'), context);
   assert.deepEqual(pages, [], 'do not pull the queue on unrelated dashboard tabs');
+  if (scenario === 'revisit') {
+    const visit = async hash => {
+      window.location.hash = hash;
+      window.hashchange();
+      await new Promise(resolve => setImmediate(resolve));
+    };
+    await visit('#view-issues');
+    assert.equal(els['solver-active'].textContent, '1');
+    await visit('#view-overview');
+    now += 30000;
+    await visit('#view-issues');
+    assert.deepEqual(pages, [1, 2], 'do not poll on quick tab switches');
+    await visit('#view-overview');
+    now += 30000;
+    assert.deepEqual(pages, [1, 2]);
+    await visit('#view-issues');
+    assert.equal(els['solver-active'].textContent, '0', 'stale active repair on return');
+    assert.match(els['solver-result'].textContent, /No bounded repair/);
+    assert.deepEqual(pages, [1, 2, 1, 2]);
+    return;
+  }
   await els['solver-refresh'].click();
   assert.equal(els['solver-refresh'].disabled, false);
   assert.deepEqual(pages, Array.from({length: scenario === 'cap' ? 10 : 2}, (_, idx) => idx + 1));
@@ -103,7 +125,7 @@ def test_pages_issues_tab_includes_the_solver_asset():
 
 
 @pytest.mark.parametrize("scenario", [
-    "complete", "multiple", "idle", "rate-limit", "duplicate", "cap", "missing-name", "null-label", "blank-label",
+    "complete", "multiple", "idle", "revisit", "rate-limit", "duplicate", "cap", "missing-name", "null-label", "blank-label",
 ])
 def test_pages_solver_displays_only_complete_github_results(scenario):
     node = shutil.which("node")
