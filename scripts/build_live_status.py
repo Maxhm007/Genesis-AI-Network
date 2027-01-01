@@ -65,9 +65,9 @@ def parse_hourly(text: str) -> dict[str, Any]:
     efficiency = _integer(text, r"Efficiency:\s*(\d+)\/100")
     issue_match = re.search(r"ISSUES:\s*open=(\d+)\s+blocked=(\d+)\s+resolved=(\d+)", text, re.I)
     issues = {
-        "open": int(issue_match.group(1)) if issue_match else 0,
-        "blocked": int(issue_match.group(2)) if issue_match else 0,
-        "resolved": int(issue_match.group(3)) if issue_match else 0,
+        "open": int(issue_match.group(1)) if issue_match else None,
+        "blocked": int(issue_match.group(2)) if issue_match else None,
+        "resolved": int(issue_match.group(3)) if issue_match else None,
     }
 
     tasks: dict[str, Any] = {}
@@ -532,7 +532,8 @@ def main() -> None:
             "ai_capability": "Official competitive engineering score. Unmeasured benchmark families receive no frontier credit.",
             "verified_autonomy": "Counts only proven cycles reported by the Genesis autonomy-proof ledger; owner and assisted work are separate.",
             "issue_counts": (
-                "Counts exclude pull requests. Null means a complete issue list was not verified; "
+                "Hourly open/blocked/resolved are null without a complete ISSUES summary. "
+                "Repository counts exclude pull requests. Null means a complete issue list was not verified; "
                 "the closure rate is also null for a verified empty list. Closed does not mean verified repaired."
             ),
             "self_development_index": (
