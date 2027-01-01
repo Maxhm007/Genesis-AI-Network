@@ -309,6 +309,24 @@ const context = vm.createContext({
     assert.match(rows, /Issue #2163.*in_progress/);
     assert.doesNotMatch(rows, /Older failure|Run 7/);
   }
+  // Recovery 53155520848 was cancelled during dispatch and fell to row 23.
+  const cancelled = {name:'Genesis Agentic Lab Recovery', id:53155520848, status:'completed',
+    path:'.github/workflows/genesis-agentic-lab-recovery.yml', conclusion:'cancelled', created_at:recentTime};
+  const unrelated = {...cancelled, name:'Another workflow', path:cancelled.path+'.other', id:1};
+  const earlier = {...cancelled, id:53151007988, name:'Earlier recovery'};
+  for (const page of [
+    [...burst, ...newer.slice(0,3), unrelated, cancelled, earlier, failedRun, busy],
+    [{...cancelled, path:cancelled.path+'@refs/heads/main'}, ...newer, earlier, failedRun, busy]
+  ]) {
+    recentPage = page;
+    await vm.runInContext('load()', context);
+    const rows = element('#runs').innerHTML;
+    assert.match(rows, /actions\/runs\/53155520848">Genesis Agentic Lab Recovery.*>cancelled</);
+    assert.equal(rows.match(/Genesis Agentic Lab Recovery/g).length, 1);
+    assert.match(rows, /Deploy Genesis Pages.*>failure</);
+    assert.match(rows, /Issue #2163.*in_progress/);
+    assert.doesNotMatch(rows, /Earlier recovery|Another workflow|Run 7/);
+  }
   recentPage = undefined;
   workerRun = undefined;
   // An unfinished run must not look identical to a failed or cancelled run.

@@ -165,11 +165,17 @@ function isRepairWorker(run){
   const workflowPath=typeof run?.path==='string'?run.path.split('@',1)[0]:'';
   return run?.event==='workflow_dispatch'&&workflowPath==='.github/workflows/genesis-agentic-strategy-worker.yml';
 }
+function isCancelledRecovery(run){
+  return run?.conclusion==='cancelled'&&typeof run.path==='string'&&
+    run.path.split('@',1)[0]==='.github/workflows/genesis-agentic-lab-recovery.yml';
+}
 function visibleRecentRuns(runs){
   // Keep the first failure on this page visible even during a burst of runs.
   const failureIndex=runs.findIndex(run=>run.conclusion==='failure');
+  // A cancelled dispatch is not a failure, but can interrupt the repair queue.
+  const cancelledRecoveryIndex=runs.findIndex(isCancelledRecovery);
   const pending=['requested','waiting','pending','queued','in_progress'];
-  return runs.filter((run,index)=>index<7||index===failureIndex||
+  return runs.filter((run,index)=>index<7||index===failureIndex||index===cancelledRecoveryIndex||
     (isRepairWorker(run)&&run.conclusion==null&&pending.includes(run.status)));
 }
 // A re-run keeps the original creation time, even when the attempt changes.
@@ -187,7 +193,7 @@ function recentRunRow(run){
   // A green worker can mean retries were recorded, not that a fix was verified.
   const worker=isRepairWorker(run);
   const title=esc(run.name);
-  const link=(worker||run.conclusion==='failure')&&Number.isSafeInteger(run.id)&&run.id>0
+  const link=(worker||run.conclusion==='failure'||isCancelledRecovery(run))&&Number.isSafeInteger(run.id)&&run.id>0
     ? `<a href="https://github.com/Maxhm007/Genesis-AI-Network/actions/runs/${run.id}">${title}</a>`
     : title;
   const success=run.conclusion==='success';
