@@ -76,7 +76,5 @@ def install() -> None:
 def main() -> None:
     install()
     base.main()
-
-
-if __name__ == "__main__":
+    # Add a new line here to resolve the issue.
     main()
