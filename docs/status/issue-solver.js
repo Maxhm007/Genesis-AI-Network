@@ -12,7 +12,7 @@
     .map(id => document.getElementById(id));
   const result = document.getElementById('solver-result');
   const refresh = document.getElementById('solver-refresh');
-  let started = false;
+  let lastAttemptAt = null;
 
   async function openIssues() {
     const seen = new Set();
@@ -49,7 +49,7 @@
 
   async function loadQueue() {
     if (refresh.disabled) return;
-    started = true;
+    lastAttemptAt = Date.now();
     refresh.disabled = true;
     countFields.forEach(field => { field.textContent = '—'; });
     result.textContent = 'Loading the live GitHub queue…';
@@ -81,9 +81,11 @@
   }
 
   refresh.addEventListener('click', loadQueue);
-  const loadFirstVisit = () => {
-    if (!started && window.location.hash === '#view-issues') void loadQueue();
+  const loadOnVisit = () => {
+    if (window.location.hash !== '#view-issues') return;
+    // Recheck on return, but avoid extra requests on rapid tab switches.
+    if (lastAttemptAt === null || Date.now() - lastAttemptAt >= 60000) void loadQueue();
   };
-  window.addEventListener('hashchange', loadFirstVisit);
-  loadFirstVisit();
+  window.addEventListener('hashchange', loadOnVisit);
+  loadOnVisit();
 })();
