@@ -296,6 +296,19 @@ const context = vm.createContext({
   repair.conclusion = 'success';
   await vm.runInContext('load()', context);
   assert.doesNotMatch(element('#runs').innerHTML, /Issue #353/);
+  // Pages run 53083929141 failed after the seven-row window had moved on.
+  const failedRun = {name:'Deploy Genesis Pages', id:53083929141, status:'completed',
+                     conclusion:'failure', created_at:recentTime};
+  const olderFailure = {...failedRun, name:'Older failure', id:53070504259};
+  for (const page of [[...newer, busy, failedRun, olderFailure], [failedRun, ...newer, busy, olderFailure]]) {
+    recentPage = page;
+    await vm.runInContext('load()', context);
+    const rows = element('#runs').innerHTML;
+    assert.match(rows, /actions\/runs\/53083929141">Deploy Genesis Pages.*>failure</);
+    assert.equal(rows.match(/Deploy Genesis Pages/g).length, 1);
+    assert.match(rows, /Issue #2163.*in_progress/);
+    assert.doesNotMatch(rows, /Older failure|Run 7/);
+  }
   recentPage = undefined;
   workerRun = undefined;
   // An unfinished run must not look identical to a failed or cancelled run.

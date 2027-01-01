@@ -166,9 +166,10 @@ function isRepairWorker(run){
   return run?.event==='workflow_dispatch'&&workflowPath==='.github/workflows/genesis-agentic-strategy-worker.yml';
 }
 function visibleRecentRuns(runs){
-  // Keep the seven newest entries plus unfinished repairs in the same API page.
+  // Keep the first failure on this page visible even during a burst of runs.
+  const failureIndex=runs.findIndex(run=>run.conclusion==='failure');
   const pending=['requested','waiting','pending','queued','in_progress'];
-  return runs.filter((run,index)=>index<7||
+  return runs.filter((run,index)=>index<7||index===failureIndex||
     (isRepairWorker(run)&&run.conclusion==null&&pending.includes(run.status)));
 }
 // A re-run keeps the original creation time, even when the attempt changes.
@@ -186,7 +187,7 @@ function recentRunRow(run){
   // A green worker can mean retries were recorded, not that a fix was verified.
   const worker=isRepairWorker(run);
   const title=esc(run.name);
-  const link=worker&&Number.isSafeInteger(run.id)&&run.id>0
+  const link=(worker||run.conclusion==='failure')&&Number.isSafeInteger(run.id)&&run.id>0
     ? `<a href="https://github.com/Maxhm007/Genesis-AI-Network/actions/runs/${run.id}">${title}</a>`
     : title;
   const success=run.conclusion==='success';
