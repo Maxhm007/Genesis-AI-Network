@@ -47,6 +47,7 @@ const context = vm.createContext({
     if (page === 1) {
       rows[0].pull_request = {};
       rows[0].labels.push('genesis-repair-in-progress');
+      if (scenario === 'multiple') rows[3].labels.push('genesis-repair-in-progress');
       rows[1].labels.push('genesis-needs-routing');
       rows[2].labels.push({name: 'genesis-deepseek-handoff-pending'});
     }
@@ -71,6 +72,16 @@ const context = vm.createContext({
     assert.deepEqual(counts, ['100', '1', '1', '1']);
     assert.equal(result.children[1].href, 'https://github.com/Maxhm007/Genesis-AI-Network/issues/101');
     assert.equal(result.children[1].textContent, '#101 — <img src=x> Bounded repair');
+  } else if (scenario === 'multiple') {
+    assert.deepEqual(counts, ['100', '2', '1', '1']);
+    const links = result.children.filter(child => child.tagName === 'a');
+    assert.deepEqual(links.map(link => link.href), [
+      'https://github.com/Maxhm007/Genesis-AI-Network/issues/4',
+      'https://github.com/Maxhm007/Genesis-AI-Network/issues/101',
+    ]);
+    assert.deepEqual(links.map(link => link.textContent), [
+      '#4 — Other issue', '#101 — <img src=x> Bounded repair',
+    ]);
   } else if (scenario === 'idle') {
     assert.deepEqual(counts, ['100', '0', '1', '1']);
     assert.match(result.textContent, /No bounded repair/);
@@ -92,7 +103,7 @@ def test_pages_issues_tab_includes_the_solver_asset():
 
 
 @pytest.mark.parametrize("scenario", [
-    "complete", "idle", "rate-limit", "duplicate", "cap", "missing-name", "null-label", "blank-label",
+    "complete", "multiple", "idle", "rate-limit", "duplicate", "cap", "missing-name", "null-label", "blank-label",
 ])
 def test_pages_solver_displays_only_complete_github_results(scenario):
     node = shutil.which("node")

@@ -64,11 +64,15 @@
         result.textContent = 'No bounded repair is currently marked active.';
         return;
       }
-      const issue = active[0];
-      const link = document.createElement('a');
-      link.href = issuePage + issue.number;
-      link.textContent = `#${issue.number} — ${issue.title}`;
-      result.replaceChildren(active.length > 1 ? 'One active repair: ' : 'Current bounded repair: ', link);
+      const children = [active.length > 1 ? 'Active bounded repairs:' : 'Current bounded repair: '];
+      for (const issue of active) {
+        if (active.length > 1) children.push(document.createElement('br'));
+        const link = document.createElement('a');
+        link.href = issuePage + issue.number;
+        link.textContent = `#${issue.number} — ${issue.title}`;
+        children.push(link);
+      }
+      result.replaceChildren(...children);
     } catch {
       result.textContent = 'Complete live counts are unavailable. Check GitHub or try again.';
     } finally {
