@@ -314,7 +314,9 @@ const context = vm.createContext({
   pulseConclusion = 'success';
   pulseStatus = 'completed';
   // Bad timestamps must not invent an age or hide a valid run result.
-  for (const stamp of [null, undefined, 'not-a-date', '']) {
+  // The viewer's clock may lag behind GitHub's creation time.
+  const future = new Date(Date.now() + 3600000).toISOString();
+  for (const stamp of [null, undefined, 'not-a-date', '', future]) {
     pulseTime = recentTime = stamp;
     await vm.runInContext('load()', context);
     assert.equal(element('#pulseTime').textContent, 'success · time unavailable');
