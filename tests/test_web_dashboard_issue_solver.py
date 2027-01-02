@@ -26,7 +26,10 @@ const elementsWithCounts = ['#issues', '#solverOpen', '#solverActive', '#solverR
 const scenario = process.argv[2];
 let deadline;
 let stalled = false;
+let now = 1800000000000;
+const epoch = now;
 const context = vm.createContext({
+  Date: class extends Date {static now() {return now;}},
   AbortSignal: {timeout(ms) {
     assert.ok(ms > 0 && ms < 60000);
     deadline = new AbortController();
@@ -40,8 +43,16 @@ const context = vm.createContext({
     return element;
   }},
   async fetch(url, options) {
+    if (url.includes('GENE_REGISTRY.json')) return {ok:true, async json(){return {genes:[]};}};
     const page = Number(new URL(url).searchParams.get('page'));
     pages.push(page);
+    if (scenario.startsWith('quota-') && pages.length === 2) {
+      const primary = scenario === 'quota-reset';
+      const headers = primary
+        ? {'x-ratelimit-remaining':'0', 'x-ratelimit-reset':String(epoch/1000 + 180)}
+        : {'retry-after':'180', 'x-ratelimit-remaining':'7'};
+      return {ok:false, status:primary ? 403 : 429, headers:{get:key=>headers[key.toLowerCase()] ?? null}};
+    }
     if (stalled) {
       if (deadline) assert.equal(options.signal, deadline.signal);
       if (page === 2) {
@@ -107,7 +118,21 @@ const context = vm.createContext({
   await vm.runInContext('loadIssueSolver()', context);
   const values = elementsWithCounts.map(key => elements.get(key).textContent);
   const current = elements.get('#currentRepair').innerHTML;
-  if (scenario === 'exhausted') {
+  if (scenario.startsWith('quota-')) {
+    assert.deepEqual(values, ['—', '—', '—', '—', '—']);
+    assert.deepEqual(pages, [1, 2]);
+    now += 60000;
+    await vm.runInContext('loadIssueSolver()', context);
+    await vm.runInContext('load()', context);
+    assert.equal(elements.get('#network').textContent, 0, 'Raw registry remains available');
+    assert.match(elements.get('#runs').innerHTML, /unavailable/i);
+    assert.deepEqual(pages, [1, 2], 'Do not retry during GitHub backoff');
+    assert.match(elements.get('#currentRepair').innerHTML, /unavailable/i);
+    now += 121000;
+    await vm.runInContext('loadIssueSolver()', context);
+    assert.deepEqual(pages, [1, 2, 1, 2, 3, 4]);
+    assert.equal(elements.get('#solverOpen').textContent, 300);
+  } else if (scenario === 'exhausted') {
     assert.deepEqual(values, [300, 300, 1, 0, 297]);
     assert.match(html, /id="solverExhausted"/);
     assert.equal(elements.get('#solverExhausted').textContent, 3);
@@ -176,7 +201,8 @@ const context = vm.createContext({
 @pytest.mark.parametrize("scenario", ["complete", "bounded", "failure", "overlap", "duplicate-issue", "duplicate-pr",
                                       "duplicate-within-page", "invalid-number", "concurrent", "timeout",
                                       "missing-labels", "malformed-label", "empty-labels",
-                                      "multiple-targets", "many-targets", "exhausted"])
+                                      "multiple-targets", "many-targets", "exhausted",
+                                      "quota-reset", "quota-retry"])
 def test_issue_solver_does_not_publish_partial_counts(scenario):
     node = shutil.which("node")
     if node is None:
