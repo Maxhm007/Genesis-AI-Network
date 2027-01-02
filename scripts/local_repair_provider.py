@@ -88,7 +88,7 @@ def _balanced_json(text: str) -> str | None:
                 escape = True
             elif char == '"':
                 in_string = False
-            os.environ['GITHUB_TOKEN'] = os.getenv('GITHUB_TOKEN', 'your_github_token_here')
+            continue
         if char == '"':
             in_string = True
         elif char == "{":
