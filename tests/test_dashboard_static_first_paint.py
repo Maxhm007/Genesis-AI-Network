@@ -108,6 +108,25 @@ def test_static_first_paint_works_without_optional_autonomy_view(tmp_path: Path)
     assert "Loading Genesis…" not in html
 
 
+def test_static_issue_counts_distinguish_missing_evidence_from_zero(tmp_path: Path):
+    status = tmp_path / "status.json"
+    page = tmp_path / "index.html"
+    payload = _payload()
+    page.write_text(_page(), encoding="utf-8")
+
+    for issues, expected in [
+        ({"open": 4, "blocked": 0, "resolved": 7}, ("4", "0", "7")),
+        ({"open": None, "blocked": None, "resolved": None}, ("—", "—", "—")),
+        ({"open": 0}, ("0", "—", "—")),
+    ]:
+        payload["issues"] = issues
+        status.write_text(json.dumps(payload), encoding="utf-8")
+        static.render_static(status, page)
+        html = page.read_text(encoding="utf-8")
+        for field, value in zip(("iOpen", "iBlocked", "iResolved"), expected):
+            assert f'id="{field}">{value}<' in html
+
+
 def test_static_first_paint_is_idempotent(tmp_path: Path):
     status = tmp_path / "status.json"
     page = tmp_path / "index.html"
