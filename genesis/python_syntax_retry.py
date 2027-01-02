@@ -98,10 +98,17 @@ def _syntax_retry_guidance(module: CodingModule, raw: str, error: Exception) -> 
         )
     first, last = statement_range
     excerpt = _numbered_excerpt(source, first, last)
+    warning = ""
+    if first < last and not path.startswith("tests/"):
+        warning = (
+            "The line hint is not a statement boundary. Do not paste a test assertion "
+            "into an implementation expression. Use tests as evidence of expected behavior.\n"
+        )
     return (
         "\nPYTHON_SYNTAX_RECOVERY: The previous edit cut through valid Python structure.\n"
         f"REJECTED_EDIT_RANGE: {path}:{start_line}-{end_line}\n"
         f"AST_SAFE_STATEMENT_RANGE: {path}:{first}-{last}\n"
+        f"{warning}"
         f"AST_SAFE_STATEMENT_CONTEXT:\n{excerpt}\n"
         "NEXT_RETRY_RULE: Either replace exactly the complete AST_SAFE_STATEMENT_RANGE with one syntactically "
         "complete statement, or choose a different complete standalone statement from NUMBERED_CONTEXT. "
@@ -214,6 +221,20 @@ def _repair_prompt_with_ast_guidance(
     )
     if not syntax_guidance:
         return base
+    # Only correct the generated instructions. Neither repository context nor
+    # the rejected response is a template, even if it contains the same text.
+    if isinstance(error.__cause__, SyntaxError):
+        banner = "\nRETRY: previous JSON was invalid."
+        if base.startswith(original_prompt + banner):
+            base = (original_prompt + "\nRETRY: previous edit produced invalid Python."
+                    + base[len(original_prompt) + len(banner):])
+        evidence, contract, instructions = base.rpartition(self._output_contract(require_regression_test))
+        if contract:
+            base = evidence + contract + instructions.replace(
+                "replace the entire GROUNDED_SOURCE_LINE statement",
+                "use complete original statement boundaries rather than the line hint",
+                1,
+            )
     return base + syntax_guidance + _empty_try_block_guidance(self, raw, error) + _retry_sequence_guidance(self, attempt)
 
 
