@@ -615,3 +615,12 @@ def test_workflow_retry_uses_attempt_start_instead_of_original_age(panel):
     if not node:
         pytest.skip("Node.js is required for dashboard tests")
     subprocess.run([node, "-e", RERUN_NODE_TEST, str(DASHBOARD), panel], check=True, timeout=15)
+
+
+def test_follow_up_explains_where_to_track_an_unsuccessful_repair():
+    # A failed method (as on #494) does not replace the tracking issue.
+    html = DASHBOARD.read_text(encoding="utf-8")
+    follow_up = html.split("<strong>Follow-up</strong>", 1)[1].split("</small>", 1)[0]
+    assert "same issue" in follow_up.lower()
+    assert "open" in follow_up.lower()
+    assert "creates a successor" not in follow_up.lower()
