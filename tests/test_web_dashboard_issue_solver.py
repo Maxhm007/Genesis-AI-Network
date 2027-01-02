@@ -309,6 +309,14 @@ const context = vm.createContext({
     assert.match(rows, /Issue #2163.*in_progress/);
     assert.doesNotMatch(rows, /Older failure|Run 7/);
   }
+  // A real Pages failure dropped to position 42 during an hour of CI.
+  const flood = Array.from({length: 41}, (_, i) => ({...newer[0], name:'Burst ' + i}));
+  recentPage = [...flood, {...failedRun, id:53160735982}, olderFailure];
+  await vm.runInContext('load()', context);
+  const afterBurst = element('#runs').innerHTML;
+  assert.match(afterBurst, /actions\/runs\/53160735982">Deploy Genesis Pages.*>failure</);
+  assert.doesNotMatch(afterBurst, /Older failure|Burst 7</);
+  assert.equal((afterBurst.match(/class="row"/g) || []).length, 8);
   // Recovery 53155520848 was cancelled during dispatch and fell to row 23.
   const cancelled = {name:'Genesis Agentic Lab Recovery', id:53155520848, status:'completed',
     path:'.github/workflows/genesis-agentic-lab-recovery.yml', conclusion:'cancelled', created_at:recentTime};

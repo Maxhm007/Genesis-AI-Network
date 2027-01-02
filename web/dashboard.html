@@ -201,8 +201,8 @@ function recentRunRow(run){
   return `<div class="row"><span>${link}</span><span><b class="${success&&!worker?'ok':'muted'}">${esc(result)}</b> · ${esc(workflowAge(run))}</span></div>`;
 }
 async function loadRecentRuns(refresh,signal){
-// A burst of CI can push a running repair beyond the first dozen results.
-try{const response=await fetch(API+'/actions/runs?per_page=30',{cache:'no-store',signal});if(!response.ok)throw new Error('actions '+response.status);const data=await response.json();if(refresh!==healthRefresh)return;if(!Array.isArray(data.workflow_runs))throw new Error('invalid workflow data');const runs=data.workflow_runs;document.querySelector('#runs').innerHTML=visibleRecentRuns(runs).map(recentRunRow).join('')||'<span class="muted">No workflow data</span>'}catch(e){if(refresh!==healthRefresh)return;document.querySelector('#runs').innerHTML='<span class="warn">GitHub API rate limit or unavailable</span>'}
+// Scan one full page: CI can push the latest failure beyond 30 runs in an hour.
+try{const response=await fetch(API+'/actions/runs?per_page=100',{cache:'no-store',signal});if(!response.ok)throw new Error('actions '+response.status);const data=await response.json();if(refresh!==healthRefresh)return;if(!Array.isArray(data.workflow_runs))throw new Error('invalid workflow data');const runs=data.workflow_runs;document.querySelector('#runs').innerHTML=visibleRecentRuns(runs).map(recentRunRow).join('')||'<span class="muted">No workflow data</span>'}catch(e){if(refresh!==healthRefresh)return;document.querySelector('#runs').innerHTML='<span class="warn">GitHub API rate limit or unavailable</span>'}
 }
 async function loadPulse(refresh,signal){
 // The latest Gene Pulse may be older than the repository-wide recent-runs window.
