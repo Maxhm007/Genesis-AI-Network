@@ -189,7 +189,27 @@ function workflowAge(run){
     return `attempt ${attempt} · time unavailable`;
   return `attempt ${attempt} started ${ago(run.run_started_at)}`;
 }
-function recentRunRow(run){
+// Use only public step names from this exact attempt, never workflow logs.
+let lastFailedStep;
+async function failedStep(run,signal){
+  const {id,run_attempt:attempt}=run;
+  if(!Number.isSafeInteger(id)||id<1||!Number.isSafeInteger(attempt)||attempt<1)return '';
+  if(lastFailedStep?.id===id&&lastFailedStep.attempt===attempt)return lastFailedStep.name;
+  try{
+    const response=await fetch(`${API}/actions/runs/${id}/attempts/${attempt}/jobs?per_page=100`,{signal});
+    if(!response.ok)return '';
+    const {jobs}=await response.json();
+    for(const job of jobs){
+      if(job?.run_id!==id||job.run_attempt!==attempt||job.conclusion!=='failure')continue;
+      const step=job.steps?.find(s=>s?.conclusion==='failure'&&typeof s.name==='string'&&s.name.trim());
+      if(step)return step.name.trim().slice(0,120);
+    }
+  }catch{
+    // A missing job list must not suppress the run list.
+  }
+  return '';
+}
+function recentRunRow(run,step){
   // A green worker can mean retries were recorded, not that a fix was verified.
   const worker=isRepairWorker(run);
   const title=esc(run.name);
@@ -198,11 +218,31 @@ function recentRunRow(run){
     : title;
   const success=run.conclusion==='success';
   const result=worker&&success?'Run finished · check repair result':run.conclusion||run.status;
-  return `<div class="row"><span>${link}</span><span><b class="${success&&!worker?'ok':'muted'}">${esc(result)}</b> · ${esc(workflowAge(run))}</span></div>`;
+  const detail=step?`<br><small style="overflow-wrap:anywhere">Failed step: ${esc(step)}</small>`:'';
+  return `<div class="row"><span>${link}${detail}</span><span><b class="${success&&!worker?'ok':'muted'}">${esc(result)}</b> · ${esc(workflowAge(run))}</span></div>`;
 }
 async function loadRecentRuns(refresh,signal){
-// Scan one full page: CI can push the latest failure beyond 30 runs in an hour.
-try{const response=await fetch(API+'/actions/runs?per_page=100',{cache:'no-store',signal});if(!response.ok)throw new Error('actions '+response.status);const data=await response.json();if(refresh!==healthRefresh)return;if(!Array.isArray(data.workflow_runs))throw new Error('invalid workflow data');const runs=data.workflow_runs;document.querySelector('#runs').innerHTML=visibleRecentRuns(runs).map(recentRunRow).join('')||'<span class="muted">No workflow data</span>'}catch(e){if(refresh!==healthRefresh)return;document.querySelector('#runs').innerHTML='<span class="warn">GitHub API rate limit or unavailable</span>'}
+  // CI can push the latest failure beyond 30 runs in an hour.
+  const panel=document.querySelector('#runs');
+  try{
+    const response=await fetch(API+'/actions/runs?per_page=100',{cache:'no-store',signal});
+    if(!response.ok)throw new Error('actions '+response.status);
+    const data=await response.json();
+    if(refresh!==healthRefresh)return;
+    if(!Array.isArray(data.workflow_runs))throw new Error('invalid workflow data');
+    const runs=visibleRecentRuns(data.workflow_runs);
+    const failure=runs.find(run=>run.conclusion==='failure');
+    const render=step=>runs.map(run=>recentRunRow(run,run===failure?step:'')).join('');
+    panel.innerHTML=render('')||'<span class="muted">No workflow data</span>';
+    if(!failure)return;
+    const step=await failedStep(failure,signal);
+    if(refresh!==healthRefresh||!step)return;
+    lastFailedStep={id:failure.id,attempt:failure.run_attempt,name:step};
+    panel.innerHTML=render(step);
+  }catch(e){
+    if(refresh!==healthRefresh)return;
+    panel.innerHTML='<span class="warn">GitHub API rate limit or unavailable</span>';
+  }
 }
 async function loadPulse(refresh,signal){
 // The latest Gene Pulse may be older than the repository-wide recent-runs window.

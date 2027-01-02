@@ -201,7 +201,8 @@ let pulseConclusion = 'success';
 let pulseStatus = 'completed';
 let pulseTime = new Date(Date.now() - 2 * 86400000).toISOString();
 let recentTime = new Date().toISOString();
-let workerRun, recentPage;
+let workerRun, recentPage, jobsResponse;
+const jobRequests = [];
 const element = id => {
   if (!elements.has(id)) elements.set(id, {});
   return elements.get(id);
@@ -209,6 +210,10 @@ const element = id => {
 const context = vm.createContext({
   document: {querySelector: element},
   async fetch(url) {
+    if (url.includes('/jobs')) {
+      jobRequests.push(url);
+      return jobsResponse;
+    }
     const registry = url.includes('GENE_REGISTRY.json');
     const pulse = url.includes('/actions/workflows/gene-pulse.yml/runs?');
     if (failed || (pulse && pulseFailed) || (!registry && !pulse && recentFailed))
@@ -335,6 +340,46 @@ const context = vm.createContext({
     assert.match(rows, /Issue #2163.*in_progress/);
     assert.doesNotMatch(rows, /Earlier recovery|Another workflow|Run 7/);
   }
+  // The run list only says "failure"; attempt 2 failed at Configure Pages.
+  const pagesRun = {...failedRun, id:53261854652, run_attempt:2};
+  const job = {run_id:pagesRun.id, run_attempt:2, conclusion:'failure',
+               steps:[{name:'Checkout', conclusion:'success'},
+                      {name:'Configure Pages', conclusion:'failure'}]};
+  jobsResponse = {ok:true, async json(){return {jobs:[job]};}};
+  recentPage = [...flood, pagesRun, {...olderFailure, run_attempt:2}];
+  await vm.runInContext('load()', context);
+  assert.match(element('#runs').innerHTML, /Deploy Genesis Pages<\/a><br>[^>]*>Failed step: Configure Pages/);
+  assert.equal(element('#runs').innerHTML.match(/Failed step:/g).length, 1);
+  assert.doesNotMatch(element('#runs').innerHTML, /Checkout|Older failure/);
+  await vm.runInContext('load()', context);
+  assert.deepEqual(jobRequests, [
+    'https://api.github.com/repos/Maxhm007/Genesis-AI-Network/actions/runs/53261854652/attempts/2/jobs?per_page=100'
+  ]);
+  pagesRun.run_attempt = 3;
+  await vm.runInContext('load()', context);
+  assert.doesNotMatch(element('#runs').innerHTML, /Configure Pages/);
+  jobsResponse = {ok:false, status:403};
+  await vm.runInContext('load()', context);
+  assert.match(element('#runs').innerHTML, /Deploy Genesis Pages.*>failure</);
+  assert.doesNotMatch(element('#runs').innerHTML, /Failed step|GitHub API rate limit/);
+  pagesRun.run_attempt = 4;
+  jobsResponse = {ok:true, async json(){return {jobs:[{...job, run_attempt:4,
+    steps:[{name:'Build <test>', conclusion:'failure'}]}]};}};
+  await vm.runInContext('load()', context);
+  assert.match(element('#runs').innerHTML, /Failed step: Build &lt;test&gt;/);
+  // Late job details must not replace a newer, successful refresh.
+  pagesRun.run_attempt = 5;
+  let release, started;
+  const waiting = new Promise(resolve => {started = resolve;});
+  jobsResponse = {ok:true, json(){started();return new Promise(resolve => {release = resolve;});}};
+  const pending = vm.runInContext('load()', context);
+  await Promise.race([waiting, pending.then(() => assert.fail('Expected a job lookup'))]);
+  assert.match(element('#runs').innerHTML, /Deploy Genesis Pages.*>failure</);
+  recentPage = newer;
+  await vm.runInContext('load()', context);
+  release({jobs:[{...job, run_attempt:5}]});
+  await pending;
+  assert.doesNotMatch(element('#runs').innerHTML, /Deploy Genesis Pages|Configure Pages/);
   recentPage = undefined;
   workerRun = undefined;
   // An unfinished run must not look identical to a failed or cancelled run.
