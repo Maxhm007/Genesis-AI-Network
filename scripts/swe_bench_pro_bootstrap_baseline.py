@@ -89,7 +89,7 @@ def main() -> None:
     input_dir = root / "runtime" / "competitive_benchmark_inputs"
     input_dir.mkdir(parents=True, exist_ok=True)
     input_path = input_dir / "swe_bench_pro.json"
-    input_path.write_text(json.dumps(job, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    input_path.write_text(json.dumps(job, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     candidate_path = adapter.stage(job)
     print(
         json.dumps(
