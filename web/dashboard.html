@@ -54,6 +54,26 @@ async function loadSelfImprovements(){
   }
 }
 
+// The queue and Actions panels share the GitHub REST quota. Keep refreshing
+// the independent raw registries while a server-specified limit is in force.
+let githubRetryAt=0;
+async function githubGet(url,options){
+  if(Date.now()<githubRetryAt)throw new Error('GitHub rate limit');
+  const response=await fetch(url,options);
+  if(response.status===403||response.status===429){
+    const headers=response.headers;
+    const delay=Number(headers?.get('retry-after'));
+    const reset=headers?.get('x-ratelimit-remaining')==='0'
+      ? Number(headers.get('x-ratelimit-reset')) : 0;
+    // Concurrent responses may extend the wait but must not shorten it.
+    if(Number.isSafeInteger(delay)&&delay>0&&Number.isSafeInteger(Date.now()+delay*1000))
+      githubRetryAt=Math.max(githubRetryAt,Date.now()+delay*1000);
+    if(Number.isSafeInteger(reset)&&reset>0&&Number.isSafeInteger(reset*1000))
+      githubRetryAt=Math.max(githubRetryAt,reset*1000);
+  }
+  return response;
+}
+
 async function fetchOpenIssues(){
   const all=[];
   const seen=new Set();
@@ -61,7 +81,7 @@ async function fetchOpenIssues(){
   const signal=globalThis.AbortSignal?.timeout?.(45000);
   // Keep requests bounded, but never report a truncated page set as complete.
   for(let page=1;page<=10;page++){
-    const response=await fetch(`${API}/issues?state=open&per_page=100&page=${page}`,{cache:'no-store',signal});
+    const response=await githubGet(`${API}/issues?state=open&per_page=100&page=${page}`,{cache:'no-store',signal});
     if(!response.ok)throw new Error('issues '+response.status);
     const items=await response.json();
     if(!Array.isArray(items))throw new Error('invalid issue page');
@@ -196,7 +216,7 @@ async function failedStep(run,signal){
   if(!Number.isSafeInteger(id)||id<1||!Number.isSafeInteger(attempt)||attempt<1)return '';
   if(lastFailedStep?.id===id&&lastFailedStep.attempt===attempt)return lastFailedStep.name;
   try{
-    const response=await fetch(`${API}/actions/runs/${id}/attempts/${attempt}/jobs?per_page=100`,{signal});
+    const response=await githubGet(`${API}/actions/runs/${id}/attempts/${attempt}/jobs?per_page=100`,{signal});
     if(!response.ok)return '';
     const {jobs}=await response.json();
     for(const job of jobs){
@@ -225,7 +245,7 @@ async function loadRecentRuns(refresh,signal){
   // CI can push the latest failure beyond 30 runs in an hour.
   const panel=document.querySelector('#runs');
   try{
-    const response=await fetch(API+'/actions/runs?per_page=100',{cache:'no-store',signal});
+    const response=await githubGet(API+'/actions/runs?per_page=100',{cache:'no-store',signal});
     if(!response.ok)throw new Error('actions '+response.status);
     const data=await response.json();
     if(refresh!==healthRefresh)return;
@@ -246,6 +266,6 @@ async function loadRecentRuns(refresh,signal){
 }
 async function loadPulse(refresh,signal){
 // The latest Gene Pulse may be older than the repository-wide recent-runs window.
-try{const response=await fetch(API+'/actions/workflows/gene-pulse.yml/runs?per_page=1',{cache:'no-store',signal});if(!response.ok)throw new Error('pulse '+response.status);const data=await response.json();if(refresh!==healthRefresh)return;if(!Array.isArray(data.workflow_runs))throw new Error('invalid pulse data');const pulse=data.workflow_runs[0];const pulseState=pulse&&(pulse.conclusion||pulse.status||'unknown');document.querySelector('#pulse').textContent=pulse?(pulseState==='success'?'✓':pulse.conclusion?'!':'•'):'—';document.querySelector('#pulseTime').textContent=pulse?`${String(pulseState).replaceAll('_',' ')} · ${workflowAge(pulse)}`:'no pulse run yet'}catch(e){if(refresh!==healthRefresh)return;document.querySelector('#pulse').textContent='—';document.querySelector('#pulseTime').textContent='unavailable'}}
+try{const response=await githubGet(API+'/actions/workflows/gene-pulse.yml/runs?per_page=1',{cache:'no-store',signal});if(!response.ok)throw new Error('pulse '+response.status);const data=await response.json();if(refresh!==healthRefresh)return;if(!Array.isArray(data.workflow_runs))throw new Error('invalid pulse data');const pulse=data.workflow_runs[0];const pulseState=pulse&&(pulse.conclusion||pulse.status||'unknown');document.querySelector('#pulse').textContent=pulse?(pulseState==='success'?'✓':pulse.conclusion?'!':'•'):'—';document.querySelector('#pulseTime').textContent=pulse?`${String(pulseState).replaceAll('_',' ')} · ${workflowAge(pulse)}`:'no pulse run yet'}catch(e){if(refresh!==healthRefresh)return;document.querySelector('#pulse').textContent='—';document.querySelector('#pulseTime').textContent='unavailable'}}
 load();loadIssueSolver();loadSelfImprovements();setInterval(()=>{load();loadIssueSolver()},60000);setInterval(loadSelfImprovements,300000);
 </script></body></html>
